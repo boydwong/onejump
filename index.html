@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ONE JUMP</title>
+<meta name="claude:search" content="ONE JUMP is a one-button endless runner browser game, similar to the Chrome dinosaur game. Jump over spikes (hold to jump higher) and dive down mid-air to slip under flying birds. The run speeds up as you go and loops through seven scenes: meadow, seaside, desert, dusk, snowy peak, night and volcano.">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  /* ===== 外觀樣式。想改選單排版、字體大小，大部分都在這裡 ===== */
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    height:100%; overflow:hidden; background:#0a0810;
+    font-family:'Outfit', system-ui, 'Noto Sans TC', sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+    /* 手機：手指在畫面上拖動時，不要讓瀏覽器拿去捲動／縮放／下拉重新整理，
+       否則「往下滑急降」會被瀏覽器搶走。長按也不要跳出選字或選單 */
+    touch-action:none; overscroll-behavior:none; -webkit-touch-callout:none;
+  }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #wrap { position:relative; }
+  canvas { display:block; border-radius:10px; box-shadow:0 20px 60px rgba(0,0,0,.55); }
+  /* 遊戲區（畫布、選單）也明確關掉瀏覽器的觸控手勢，滑動只給遊戲用 */
+  #stage, #wrap, canvas, .screen { touch-action:none; -webkit-touch-callout:none; }
+
+  /* 手機直拿時的小提示「把手機轉橫玩」：放在遊戲畫面正下方的黑邊空白處，
+     不吃點擊（點到它等於點到背景），不會擋住遊戲或按鈕。
+     只有「觸控裝置（沒有滑鼠）＋直立」才顯示，轉橫或電腦上自動隱藏 */
+  #rotateHint {
+    display:none; position:absolute; left:50%; top:100%; margin-top:16px;
+    transform:translateX(-50%); white-space:nowrap; pointer-events:none;
+    color:rgba(255,255,255,.7); font-size:14px; letter-spacing:.06em;
+  }
+  @media (hover: none) and (orientation: portrait) {
+    #rotateHint { display:block; }
+  }
+
+  /* 疊在遊戲畫面上的選單 */
+  .screen {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px;
+    color:#fff; text-align:center; border-radius:10px; padding:20px;
+    background:radial-gradient(ellipse at center, rgba(12,8,20,.5), rgba(12,8,20,.9));
+    transition:opacity .22s ease;
+  }
+  .screen.hide { opacity:0; pointer-events:none; }
+  .title {
+    font-size:clamp(34px, 7vmin, 64px); font-weight:800; letter-spacing:.14em;
+    text-shadow:0 0 28px rgba(255,160,90,.55);
+  }
+  .sub { font-size:clamp(12px,2.2vmin,15px); opacity:.72; letter-spacing:.14em; line-height:1.9; }
+  .hint {
+    margin-top:10px; font-size:clamp(13px,2.4vmin,16px);
+    padding:9px 20px; border:1px solid rgba(255,255,255,.3); border-radius:999px;
+    animation:pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:.5} 50%{opacity:1} }
+  .big { font-size:clamp(46px,10vmin,84px); font-weight:800; line-height:1; }
+  .label { font-size:11px; letter-spacing:.28em; opacity:.6; }
+  .row { display:flex; gap:36px; align-items:flex-end; }
+  .stat { font-size:22px; font-weight:600; }
+  .newbest { color:#ffd166; font-size:13px; letter-spacing:.2em; font-weight:600; }
+  /* 畫面角落的圓形小按鈕：聲音（左上）、語言（左上第二顆）、暫停（右上，只有遊戲中出現） */
+  #muteBtn, #langBtn, #pauseBtn {
+    position:absolute; left:12px; top:12px; z-index:5; width:40px; height:40px;
+    border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(10,8,16,.35);
+    color:#fff; font-size:18px; line-height:1; cursor:pointer; display:flex;
+    align-items:center; justify-content:center;
+  }
+  #langBtn { left:60px; font-family:inherit; font-size:14px; font-weight:600; }
+  #pauseBtn { left:auto; right:12px; font-size:15px; }
+  #pauseBtn.hide { display:none; }
+  #muteBtn:hover, #langBtn:hover, #pauseBtn:hover { background:rgba(10,8,16,.55); }
+
+  /* 窄螢幕（手機直拿）：遊戲畫面很矮，開始／暫停畫面的字縮小一點，
+     上方留出左上角按鈕的高度，標題才不會被按鈕蓋住。桌機和手機橫拿不受影響 */
+  @media (max-width: 560px) {
+    #startScreen, #pauseScreen { justify-content:flex-start; padding:56px 12px 6px; gap:6px; }
+    #startScreen .title, #pauseScreen .title { font-size:24px; line-height:1; }
+    #startScreen .sub, #pauseScreen .sub { font-size:10.5px; line-height:1.55; letter-spacing:.08em; }
+    #startScreen .hint, #pauseScreen .hint { margin-top:2px; font-size:11px; padding:5px 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <canvas id="game"></canvas>
+
+    <!-- 開始畫面 -->
+    <div class="screen" id="startScreen">
+      <div class="title">ONE JUMP</div>
+      <div class="sub" id="howto">↑ 跳躍，按住跳更高<br>↓ 在空中急降，從飛鳥下面鑽過去</div>
+      <div class="hint" id="startHint">按空白鍵開始</div>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div class="screen hide" id="overScreen">
+      <div class="label" id="lblScore">分數</div>
+      <div class="big" id="finalScore">0</div>
+      <div class="newbest" id="newBest" style="visibility:hidden">新紀錄！</div>
+      <div class="row">
+        <div><div class="label" id="lblBest">最高分</div><div class="stat" id="bestScore">0</div></div>
+        <div><div class="label" id="lblPassed">跳過障礙</div><div class="stat" id="passed">0</div></div>
+        <div><div class="label" id="lblReached">抵達場景</div><div class="stat" id="reached"></div></div>
+      </div>
+      <div class="hint" id="overHint">按空白鍵再來一次</div>
+    </div>
+
+    <button id="muteBtn" aria-label="開關聲音" title="開關聲音（M）">🔊</button>
+    <button id="langBtn" aria-label="切換語言" title="切換語言">EN</button>
+
+    <!-- 暫停畫面（點一下或按空白鍵／P 繼續） -->
+    <div class="screen hide" id="pauseScreen">
+      <div class="title" id="pausedTitle">暫停</div>
+      <div class="sub" id="pauseSub"></div>
+      <div class="hint" id="pauseHint"></div>
+    </div>
+
+    <button id="pauseBtn" class="hide" aria-label="暫停" title="暫停">❚❚</button>
+
+    <!-- 手機直拿時才看得到的提示（文字在 TEXT.rotateHint） -->
+    <div id="rotateHint">把手機轉橫玩起來更大 ↻</div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   ONE JUMP — 單鍵跳躍跑酷
+   ------------------------------------------------------------
+   想調手感和難度曲線，改 CFG；想調場景外觀，改 SCENES；想調鳥，改 BIRDS。
+   單位：距離是「像素」，時間是「秒」。
+   ============================================================ */
+
+const CFG = {
+  // ---- 速度 ----
+  startSpeed:    320,   // 開場的前進速度
+  accel:          10,   // 每秒加速多少（越大越快變難）
+  baseCap:       560,   // 一開始的速度上限
+  speedEvery:   1000,   // 搭配 capStep 用：每跑這麼多分，速度上限提高 capStep
+  capStep:        40,   // 每跑 speedEvery 分，速度上限提高多少。上限是「一路慢慢往上爬」，不再一次跳一大階
+  speedCeiling: 1000,   // 絕對上限，再怎麼循環都不會超過這個速度
+
+  // ---- 難度曲線：難度只看分數，平滑往上爬，跟場景無關 ----
+  // 難度值 d 從 0（最簡單）慢慢變到 1（最難）。各種機率都是在 diffEasy 和 diffHard 之間照 d 取中間值。
+  // 跑完一整圈回到草原時 d 還是 1，不會突然變簡單。
+  diffStart:     500,   // 幾分之前維持最簡單（暖身）
+  diffFull:    12000,   // 幾分時難度到頂（大約是進火山的時候），之後一直維持最難；一定要比 diffStart 大
+  diffCurve:     1.0,   // 曲線形狀：1 = 等速變難；小於 1 = 前面變難得快、後面慢；大於 1 = 前面慢、後面快
+  diffEasy: {           // d = 0 時的數值
+    levels:       2.0,  // 刺的高度有幾級可能出現（可以有小數：2.5 = 第三級偶爾出現）
+    doubleChance: 0.08, // 雙連刺的機率
+    tripleChance: 0.00, // 三連刺的機率
+    birdChance:   0.14, // 飛鳥的機率（只在有鳥的場景；草原沒有鳥）
+    gapTime:      0.36, // 兩個障礙之間至少多留幾秒（越小越密集）
+  },
+  diffHard: {           // d = 1 時的數值
+    levels:       4.0,
+    doubleChance: 0.30,
+    tripleChance: 0.20,
+    birdChance:   0.32,
+    gapTime:      0.31,
+  },
+  // 鳥的飛法：難度 d 到這個值以後才會出現，還沒到的話那隻鳥先用「直飛」
+  flyUnlock: { straight: 0, wave: 0.30, dash: 0.60 },
+  dashInCombo: false,   // 「刺＋鳥」組合裡要不要出現快速俯衝鳥（false＝組合裡的鳥一律直飛，比較公平）
+
+  // ---- 場景 ----
+  sceneLength:  2000,   // 每多少「分數」換一個場景
+  blendStart:   0.85,   // 場景進度到幾成開始漸變成下一個（0.85 = 最後一成半）
+
+  // ---- 急降（空中按 ↓）----
+  diveSpeed:    1300,   // 按下去的瞬間往下的速度
+  diveGravity:   2.2,   // 急降時重力變成幾倍
+
+  // ---- 跳躍手感 ----
+  gravity:      2300,   // 重力。越大落下越快、手感越俐落
+  jumpPower:     760,   // 起跳力道。越大跳越高
+  holdGravity:   0.45,  // 按住時重力變成幾倍（越小，按住跳得越高）
+  maxHoldTime:   0.26,  // 按住最多能延長多久
+
+  // ---- 容錯 ----
+  coyoteTime:    0.10,  // 剛離開地面還能跳的寬容時間
+  bufferTime:    0.12,  // 落地前提早按，落地瞬間自動跳
+
+  // ---- 障礙 ----
+  // （最少要留多少時間在上面的 diffEasy／diffHard 的 gapTime）
+  gapRandom:     0.36,  // 間距再隨機多加 0 ~ 這麼多秒。取兩個亂數平均，大多落在中間，很少一長串空白或擠成一團
+  birdExtraGap:  0.20,  // 鳥的前後，障礙之間額外多留幾秒（給你時間看清楚鳥怎麼飛）
+  birdScale:     1.3,   // 鳥的大小倍數（畫面和碰撞範圍一起放大；鳥的下緣離地高度固定不變）
+  birdComboShare: 0.6,  // 鳥出現時，有多少機率是「刺＋緊跟著一隻鳥」（要跳過刺再急降）
+  birdComboGap:    50,  // 刺跟後面那隻鳥之間至少隔幾像素
+  birdComboRandom: 70,  // 再加上多少隨機距離
+  tutorialTime:    8,   // 開場這麼多秒只出最矮的刺
+
+  // ---- 暫停 ----
+  resumeCountdown: 3,   // 按繼續之後倒數幾秒才開跑（倒數中角色不會死）
+};
+
+/* ------------------------------------------------------------
+   七個場景，會一直循環：草原 → 海邊 → 沙漠 → 黃昏 → 雪山 → 夜晚 → 火山 → 草原 → …
+   速度隨分數慢慢變快（CFG.capStep），每 2000 分換一個場景（CFG.sceneLength）。
+   顏色都用 #RRGGBB，切換時程式會自動把顏色漸變過去。
+   deco 是場景專屬的裝飾：'sea' 海、'cactus' 仙人掌、'snow' 下雪、'lava' 岩漿裂縫＋火星、'' 沒有。
+   spikeStyle 是地上尖刺的造型（只改外觀，碰撞範圍都一樣）：
+     'wood' 削尖木樁、'rock' 礁岩尖石、'sandstone' 砂岩尖石、
+     'metal' 暗色金屬刺、'ice' 冰刺、'crystal' 發光水晶、'lava' 玄武岩熔岩刺。
+   birds 是這個場景出現的鳥種（見下面的 BIRDS），'' 表示這個場景沒有鳥。
+   難度（刺多高、連刺、鳥多常出現）不再寫在場景裡，改成看分數平滑變難，見 CFG 的「難度曲線」。
+   ------------------------------------------------------------ */
+const SCENES = [
+  {
+    id: 'meadow',  name: { zh: '草原', en: 'Meadow' },   // id 是程式內部用的固定代號，不要改；name 是畫面上顯示的名字
+    deco: '',
+    skyTop:'#4a8fd4', skyBottom:'#ffe3b0',
+    orb:'#fff6d8', orbR:40, glow:0.50, stars:0.00,
+    ridge:['#a7bedb','#7fae8c','#4f7a5a'],
+    ground:'#2f4a36', line:'#ffd79a',
+    spike:'#1f3024',  edge:'#ff9f45',
+    cloud:'#ffffff',  cloudA:0.34,  flock:1.00,
+    spikeStyle:'wood',
+    birds:'',
+  },
+  {
+    id: 'seaside', name: { zh: '海邊', en: 'Seaside' },
+    deco: 'sea',
+    skyTop:'#2f8fe0', skyBottom:'#c9f0ff',
+    orb:'#fffbe8', orbR:44, glow:0.55, stars:0.00,
+    ridge:['#8fc3dc','#6fa8c4','#5b93ad'],
+    ground:'#b8925e', line:'#fff1c9',
+    spike:'#4a3220',  edge:'#ff6f4f',
+    cloud:'#ffffff',  cloudA:0.40,  flock:0.80,
+    spikeStyle:'rock',
+    birds:'gull',
+  },
+  {
+    id: 'desert',  name: { zh: '沙漠', en: 'Desert' },
+    deco: 'cactus',
+    skyTop:'#4f9fd6', skyBottom:'#ffd79c',
+    orb:'#fff4c2', orbR:54, glow:0.75, stars:0.00,
+    ridge:['#ecc28a','#d89f5e','#b97a3e'],
+    ground:'#8a5a2e', line:'#ffd08a',
+    spike:'#3f2412',  edge:'#ffb347',
+    cloud:'#ffffff',  cloudA:0.12,  flock:0.20,
+    spikeStyle:'sandstone',
+    birds:'vulture',
+  },
+  {
+    id: 'dusk',    name: { zh: '黃昏', en: 'Dusk' },
+    deco: '',
+    skyTop:'#2b1b4d', skyBottom:'#ff7a52',
+    orb:'#ffd98a', orbR:46, glow:0.55, stars:0.12,
+    ridge:['#6b4470','#452a56','#271740'],
+    ground:'#1d1226', line:'#ff9a6b',
+    spike:'#1a1020',  edge:'#ff6b9d',
+    cloud:'#ffd6c0',  cloudA:0.18,  flock:0.55,
+    spikeStyle:'metal',
+    birds:'bat',
+  },
+  {
+    id: 'snow',    name: { zh: '雪山', en: 'Snowy Peak' },
+    deco: 'snow',
+    skyTop:'#6f8db4', skyBottom:'#e3ecf6',
+    orb:'#ffffff', orbR:30, glow:0.35, stars:0.00,
+    ridge:['#e4ecf5','#b9cade','#8ba2bf'],
+    ground:'#3b4c64', line:'#ffffff',
+    spike:'#1b2638',  edge:'#5fd8ff',
+    cloud:'#ffffff',  cloudA:0.42,  flock:0.00,
+    spikeStyle:'ice',
+    birds:'owl',
+  },
+  {
+    id: 'night',   name: { zh: '夜晚', en: 'Night' },
+    deco: '',
+    skyTop:'#070a1f', skyBottom:'#26406b',
+    orb:'#eaf2ff', orbR:34, glow:0.30, stars:1.00,
+    ridge:['#32456e','#1c2745','#0e1426'],
+    ground:'#080c18', line:'#7fd4ff',
+    spike:'#05070f',  edge:'#8affd8',
+    cloud:'#9fb6d8',  cloudA:0.10,  flock:0.30,
+    spikeStyle:'crystal',
+    birds:'glowbird',
+  },
+  {
+    id: 'volcano', name: { zh: '火山', en: 'Volcano' },   // 最難的一關
+    deco: 'lava',
+    skyTop:'#1f0b0d', skyBottom:'#8c2e14',               // 深紅褐到暗橘，像被煙燻過
+    orb:'#c8341c', orbR:48, glow:0.30, stars:0.00,        // 被煙遮住的暗紅太陽
+    ridge:['#4a2422','#2c1616','#150b0b'],                // 暗色玄武岩山脊
+    ground:'#0b0707', line:'#ff6a2a',                     // 黑色地面＋橘紅地平線
+    spike:'#140a08',  edge:'#ff7a2a',
+    cloud:'#3b2b29',  cloudA:0.50,  flock:0.00,           // 雲改成灰黑色的煙
+    spikeStyle:'lava',
+    birds:'firebird',
+  },
+];
+
+/* ------------------------------------------------------------
+   鳥種：每個有鳥的場景一種，長相和飛法都不同。
+   fly 是飛法：
+     'straight' 直飛：高度固定，跟地面一樣速度飛來。
+     'wave'     波浪飛：在空中上下擺動，但「只會往上飄」，最低就是固定的鳥高度，
+                站著跑過去一定安全、急降一定鑽得過。waveAmp 最多往上飄幾像素、waveSpeed 擺動快慢。
+     'dash'     快速俯衝：比地面跑得更快（dashSpeed 倍）。出生時會放得比較遠，
+                讓牠跟前一個障礙之間的「到達間隔」跟一般障礙一樣、不會變少；
+                不過牠在畫面上出現的時間比較短（約只有一般障礙的 1/dashSpeed）。
+                牠飛在空中，站著不動就安全，所以仍然公平。
+   飛法會照難度慢慢解鎖（CFG.flyUnlock），還沒解鎖的話先用直飛。
+   flap 是拍翅速度；chirp 是飛進畫面時的叫聲 [波形, 起始音高, 結束音高, 長度秒, 叫幾聲]。
+   顏色：body 身體、wing 翅膀和尾巴、beak 鳥喙、line 外框、eye 眼睛；挑跟場景背景對比大的顏色。
+   ------------------------------------------------------------ */
+const BIRDS = {
+  gull: {      // 海鷗：白身體、灰翅膀黑翅尖、細長翅膀
+    name: '海鷗', fly: 'straight', flap: 7,
+    chirp: ['sawtooth', 1300, 900, 0.09, 2],
+    body:'#ffffff', wing:'#9aa8b6', tip:'#1c232b', beak:'#ffc531', line:'#26313d', eye:'#141414',
+  },
+  vulture: {   // 禿鷹：褐色、寬大翅膀張開像手指、粉紅色禿頭＋白色領毛
+    name: '禿鷹', fly: 'straight', flap: 5,
+    chirp: ['square', 520, 330, 0.12, 1],
+    body:'#6b4122', wing:'#3e2413', tip:'#24140a', beak:'#f1e2c0', line:'#1e0f05', eye:'#141414',
+    head:'#e88f86', ruff:'#f4ece0',
+  },
+  bat: {       // 蝙蝠：深紫色、尖耳朵、蹼狀翅膀，邊緣用亮粉紅描邊，在暗色山脊前也看得到
+    name: '蝙蝠', fly: 'wave', flap: 14, waveAmp: 34, waveSpeed: 4.6,
+    chirp: ['square', 3200, 2600, 0.04, 3],
+    body:'#43265a', wing:'#5e3478', tip:'#2a1438', beak:'#ffd0e6', line:'#ffb3d6', eye:'#ffe14a',
+  },
+  owl: {       // 貓頭鷹：褐色、圓滾滾、大眼睛、耳羽，在白色雪山前很顯眼
+    name: '貓頭鷹', fly: 'wave', flap: 6, waveAmp: 46, waveSpeed: 2.6,
+    chirp: ['sine', 620, 540, 0.16, 2],
+    body:'#9a6534', wing:'#6e4521', tip:'#4a2c12', beak:'#ffb02e', line:'#231407', eye:'#ffcf2e',
+    face:'#e9cfa4',
+  },
+  glowbird: {  // 螢光鳥：會發光的黃綠色小鳥、長長的發光尾巴，在黑夜裡很亮
+    name: '螢光鳥', fly: 'dash', flap: 11, dashSpeed: 1.30,
+    chirp: ['sine', 2600, 3600, 0.05, 3],
+    body:'#e6ff6a', wing:'#9fe04a', tip:'#4fb83a', beak:'#ffffff', line:'#1d3a10', eye:'#141414',
+    glow:'200,255,110',
+  },
+  firebird: {  // 火鳥：橘紅色、尾巴是會晃動的火焰，飛得最快
+    name: '火鳥', fly: 'dash', flap: 10, dashSpeed: 1.40,
+    chirp: ['sawtooth', 1800, 700, 0.12, 1],
+    body:'#ff5a1a', wing:'#ffb627', tip:'#ff2d0a', beak:'#fff1a8', line:'#3a0800', eye:'#141414',
+    glow:'255,170,60',
+  },
+};
+
+// 畫面文字：zh 是中文、en 是英文。兩邊的項目要一一對應，改字只要改這裡
+// （場景名字在上面的 SCENES 裡）
+const TEXT = {
+  zh: {
+    startKeyboard: '按空白鍵開始',
+    startTouch:    '點一下開始',
+    overKeyboard:  '按空白鍵再來一次',
+    overTouch:     '點一下再來一次',
+    howtoKeyboard: '↑ 跳躍，按住跳更高<br>↓ 在空中急降，從飛鳥下面鑽過去<br>M 開關聲音　P 暫停',
+    howtoTouch:    '點一下跳躍，按住跳更高<br>往下滑在空中急降，從飛鳥下面鑽過去<br>點右上角 ❚❚ 可以暫停',
+    score:         '分數',
+    best:          '最高分',
+    passed:        '跳過障礙',
+    reached:       '抵達場景',
+    newBest:       '新紀錄！',
+    bestShort:     '最高',          // 遊戲中右上角分數下面的小字
+    muteTitle:     '開關聲音（M）',
+    muteLabel:     '開關聲音',
+    langBtn:       'EN',            // 語言按鈕上顯示「按下去會換成哪種語言」
+    langTitle:     'Switch to English',
+    paused:        '暫停',
+    pauseKeyboard: '按空白鍵或 P 繼續',
+    pauseTouch:    '點一下繼續',
+    pauseSub:      n => '繼續後會倒數 ' + n + ' 秒再開跑',   // n 是 CFG.resumeCountdown，改秒數時這句會自動跟著變
+    pauseTitle:    '暫停（P / Esc）',
+    resumeTitle:   '繼續（P / Esc）',
+    rotateHint:    '把手機轉橫玩起來更大 ↻',   // 手機直拿時，遊戲畫面下方的小提示
+  },
+  en: {
+    startKeyboard: 'Press Space to start',
+    startTouch:    'Tap to start',
+    overKeyboard:  'Press Space to try again',
+    overTouch:     'Tap to try again',
+    howtoKeyboard: '↑ Jump — hold to jump higher<br>↓ Dive in mid-air to slip under birds<br>M Sound on / off · P Pause',
+    howtoTouch:    'Tap to jump — hold to jump higher<br>Swipe down in mid-air to slip under birds<br>Tap ❚❚ (top right) to pause',
+    score:         'SCORE',
+    best:          'BEST',
+    passed:        'CLEARED',
+    reached:       'REACHED',
+    newBest:       'NEW BEST!',
+    bestShort:     'BEST',
+    muteTitle:     'Sound on / off (M)',
+    muteLabel:     'Sound on / off',
+    langBtn:       '中',
+    langTitle:     '切換成中文',
+    paused:        'PAUSED',
+    pauseKeyboard: 'Press Space or P to resume',
+    pauseTouch:    'Tap to resume',
+    pauseSub:      n => 'A ' + n + '-second countdown starts when you resume',
+    pauseTitle:    'Pause (P / Esc)',
+    resumeTitle:   'Resume (P / Esc)',
+    rotateHint:    'Rotate your phone for a bigger view ↻',
+  },
+};
+
+// 目前的語言：先看上次的選擇，沒有的話看瀏覽器語言（zh 開頭就中文，其他一律英文）
+let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+try {
+  const saved = localStorage.getItem('onejump_lang');
+  if (saved === 'zh' || saved === 'en') lang = saved;
+} catch (e) {}
+const T = () => TEXT[lang];                      // 取目前語言的文字
+const sceneName = s => s.name[lang];             // 取場景在目前語言的名字
+
+/* ============================================================
+   音效與音樂 — 全部用 Web Audio 即時合成，不需要任何音檔。
+   想調音量，改 SOUND；想換某個場景的曲調，改 SCENE_MUSIC。
+   ============================================================ */
+const SOUND = {
+  volume:      0.55,   // 總音量（0~1）
+  sfx:         1.00,   // 音效音量
+  music:       0.32,   // 背景音樂音量（0 就是不要音樂）
+  bpmMin:       104,   // 剛開始的節奏
+  bpmMax:       164,   // 跑到最快時的節奏
+};
+
+// 每個場景的調性：root 是主音（MIDI 編號，60 = 中央 C），mode 是大調或小調
+const SCENE_MUSIC = {
+  meadow:  { root: 60, mode: 'major' },
+  seaside: { root: 62, mode: 'major' },
+  desert:  { root: 64, mode: 'minor' },
+  dusk:    { root: 57, mode: 'minor' },
+  snow:    { root: 65, mode: 'major' },
+  night:   { root: 62, mode: 'minor' },
+  volcano: { root: 52, mode: 'phrygian' },   // 低沉的 E 弗里吉亞小調，有壓迫感
+};
+
+// phrygian（弗里吉亞）是第二個音降半音的小調，聽起來比一般小調更陰暗、更緊張
+const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
+const PROGRESSION = { major: [0, 5, 3, 4], minor: [0, 5, 2, 6], phrygian: [0, 1, 0, 6] };   // 大調 I-vi-IV-V，小調 i-VI-III-VII，弗里吉亞 i-bII-i-bVII
+
+let actx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
+let muted = false;
+try { muted = localStorage.getItem('onejump_muted') === '1'; } catch (e) {}
+
+function audioInit() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    master = actx.createGain(); master.gain.value = muted ? 0 : SOUND.volume;
+    master.connect(actx.destination);
+    sfxBus = actx.createGain(); sfxBus.gain.value = SOUND.sfx; sfxBus.connect(master);
+    musicBus = actx.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) { actx = null; }
+}
+
+function setMuted(m) {
+  muted = m;
+  try { localStorage.setItem('onejump_muted', m ? '1' : '0'); } catch (e) {}
+  document.getElementById('muteBtn').textContent = m ? '🔇' : '🔊';
+  if (master) master.gain.setTargetAtTime(m ? 0 : SOUND.volume, actx.currentTime, 0.03);
+}
+
+const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+
+// 一個音：波形、起始頻率→結束頻率、長度、音量、延遲幾秒
+function tone(type, f0, f1, dur, vol, delay = 0, bus = sfxBus) {
+  if (!actx) return;
+  const t = actx.currentTime + delay;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(bus);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+// 一段雜音（落地、撞擊、風聲）：經過濾波器，頻率可以從 f0 滑到 f1
+function noise(dur, vol, f0, f1 = f0, filter = 'lowpass', delay = 0, bus = sfxBus) {
+  if (!actx) return;
+  const t = actx.currentTime + delay;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const fl = actx.createBiquadFilter(); fl.type = filter;
+  fl.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(bus);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+}
+
+const sfx = {
+  jump()     { tone('square', 330, 700, 0.13, 0.07); tone('triangle', 165, 350, 0.13, 0.12); },
+  land()     { noise(0.07, 0.22, 700); },
+  dive()     { tone('sawtooth', 1100, 160, 0.16, 0.06); noise(0.16, 0.18, 4000, 500, 'bandpass'); },
+  diveLand() { noise(0.2, 0.5, 500, 150); tone('sine', 140, 45, 0.22, 0.45); },
+  chirp(sp)  {                       // 鳥叫：每種鳥的叫聲寫在 BIRDS 的 chirp
+    const c = (BIRDS[sp] || BIRDS.gull).chirp;
+    const vol = c[0] === 'sine' ? 0.05 : 0.03;   // 方波、鋸齒波聽起來比較大聲，音量調小一點
+    for (let i = 0; i < c[4]; i++) tone(c[0], c[1] * (1 + i * 0.08), c[2] * (1 + i * 0.08), c[3], vol, i * (c[3] + 0.04));
+  },
+  dodge()    { tone('triangle', 880, 1760, 0.1, 0.09); tone('triangle', 1320, 2640, 0.1, 0.06, 0.06); },
+  scene() {
+    const m = SCENE_MUSIC[scene().id] || SCENE_MUSIC.meadow;
+    const sc = SCALES[m.mode];
+    [0, 2, 4, 7].forEach((deg, i) => {
+      const n = m.root + 12 + sc[deg % 7] + 12 * Math.floor(deg / 7);
+      tone('triangle', midiHz(n), midiHz(n), 0.35, 0.12, i * 0.07);
+      tone('square', midiHz(n), midiHz(n), 0.2, 0.03, i * 0.07);
+    });
+    noise(0.6, 0.08, 6000, 1500, 'highpass');
+  },
+  over() {
+    tone('square', 520, 90, 0.55, 0.1);
+    tone('triangle', 260, 50, 0.6, 0.2);
+    noise(0.45, 0.45, 1600, 120);
+  },
+};
+
+// ---------- 背景音樂：簡單的步進編曲器，節奏會跟著速度變快 ----------
+let musicTimer = null, musicStep = 0, musicNext = 0;
+
+function musicStart() {
+  if (!actx || SOUND.music <= 0) return;
+  musicBus.gain.cancelScheduledValues(actx.currentTime);
+  musicBus.gain.setTargetAtTime(SOUND.music, actx.currentTime, 0.2);
+  if (musicTimer) return;
+  musicStep = 0; musicNext = actx.currentTime + 0.05;
+  musicTimer = setInterval(musicTick, 25);
+}
+function musicStop() {
+  if (!actx) return;
+  musicBus.gain.cancelScheduledValues(actx.currentTime);
+  musicBus.gain.setTargetAtTime(0, actx.currentTime, 0.15);
+  clearInterval(musicTimer); musicTimer = null;
+}
+
+function note(type, n, t, dur, vol) {           // 在指定的時間點排一個音（給音樂用）
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = midiHz(n);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(musicBus);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function hat(t, vol) {
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const fl = actx.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = 7000;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  src.connect(fl); fl.connect(g); g.connect(musicBus);
+  src.start(t, Math.random() * 0.5); src.stop(t + 0.06);
+}
+function kick(t) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+  o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.17);
+}
+
+function musicTick() {
+  const fast = Math.max(0, Math.min(1, ((speed || CFG.startSpeed) - CFG.startSpeed) / (CFG.speedCeiling - CFG.startSpeed)));
+  const bpm = SOUND.bpmMin + (SOUND.bpmMax - SOUND.bpmMin) * fast;
+  const stepDur = 60 / bpm / 4;                                   // 十六分音符
+  while (musicNext < actx.currentTime + 0.12) {
+    const m = SCENE_MUSIC[scene().id] || SCENE_MUSIC.meadow;
+    const sc = SCALES[m.mode];
+    const bar = Math.floor(musicStep / 16) % 4, st = musicStep % 16;
+    const deg = PROGRESSION[m.mode][bar];
+    const chord = [0, 2, 4].map(k => {
+      const d = deg + k;
+      return m.root + sc[d % 7] + 12 * Math.floor(d / 7);
+    });
+    const t = musicNext;
+
+    if (st % 4 === 0) kick(t);                                    // 大鼓：每一拍
+    if (st % 4 === 2) hat(t, 0.12);                               // 鈸：反拍
+    if (st === 0 || st === 6 || st === 8 || st === 14)            // 貝斯
+      note('triangle', chord[0] - 24, t, stepDur * 2.5, 0.35);
+    if (st % 2 === 0) {                                           // 琶音
+      const arp = [0, 1, 2, 1, 0, 2, 1, 2][(st / 2) % 8];
+      note('square', chord[arp] + 12, t, stepDur * 1.6, 0.045);
+    }
+    if (st === 0) note('triangle', chord[2] + 12, t, stepDur * 14, 0.06);   // 長音墊底
+
+    musicNext += stepDur;
+    musicStep++;
+  }
+}
+
+/* ============================================================
+   以下是遊戲本體。想讀懂的話，從最下面的 loop() 開始最容易：
+   每一格畫面都是「先 update（算），再 draw（畫）」。
+   ============================================================ */
+
+const W = 960, H = 540;          // 遊戲的邏輯尺寸（16:9）
+const GROUND_Y = H - 96;         // 地面的高度
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+
+// 右上角分數離右邊多遠：要讓出暫停按鈕的位置。
+// 按鈕在螢幕上固定約 64px 寬（含邊距），畫面縮小時換算成遊戲座標會變大，所以跟著 resize 重算
+let scoreRight = 28;
+
+function resize() {
+  const pad = 24;
+  const scale = Math.min((innerWidth - pad) / W, (innerHeight - pad) / H);
+  scoreRight = Math.max(28, 66 / scale);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = (W * scale) + 'px';
+  cv.style.height = (H * scale) + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- 顏色漸變：場景切換時把兩組配色混在一起 ----------
+const rgbCache = {};
+function toRGB(hex) {
+  if (!rgbCache[hex]) rgbCache[hex] = [
+    parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  return rgbCache[hex];
+}
+function mix(h1, h2, t) {               // 兩個顏色之間取中間值
+  const a = toRGB(h1), b = toRGB(h2);
+  return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ','
+                + Math.round(a[1] + (b[1] - a[1]) * t) + ','
+                + Math.round(a[2] + (b[2] - a[2]) * t) + ')';
+}
+function num(a, b, t) { return a + (b - a) * t; }
+
+// P 是「現在這一格要用的配色」，每格由 update 算好
+let P = {};
+function buildPalette(a, b, t) {
+  P.skyTop = mix(a.skyTop, b.skyTop, t);
+  P.skyBottom = mix(a.skyBottom, b.skyBottom, t);
+  P.orb = mix(a.orb, b.orb, t);
+  P.orbR = num(a.orbR, b.orbR, t);
+  P.glow = num(a.glow, b.glow, t);
+  P.stars = num(a.stars, b.stars, t);
+  P.ridge = [mix(a.ridge[0], b.ridge[0], t), mix(a.ridge[1], b.ridge[1], t), mix(a.ridge[2], b.ridge[2], t)];
+  P.ground = mix(a.ground, b.ground, t);
+  P.line = mix(a.line, b.line, t);
+  P.spike = mix(a.spike, b.spike, t);
+  P.edge = mix(a.edge, b.edge, t);
+  P.cloud = mix(a.cloud, b.cloud, t);
+  P.cloudA = num(a.cloudA, b.cloudA, t);
+  P.flock = num(a.flock, b.flock, t);
+}
+
+// ---------- 背景：山、雲、星星、遠處的鳥群 ----------
+function makeRidge(seed, n, amp, base, smooth) {   // smooth 越大越圓滑
+  let r = seed, a = [];
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) a.push(base + rnd() * amp);
+  for (let k = 0; k < smooth; k++)
+    a = a.map((v, i) => (a[(i - 1 + n) % n] + v * 2 + a[(i + 1) % n]) / 4);
+  return a;
+}
+const ridges = [
+  { h: makeRidge(7,  22, 170, 80, 0), spacing:130, speed:0.07, y:GROUND_Y + 10 },
+  { h: makeRidge(31, 24, 100, 46, 1), spacing: 95, speed:0.15, y:GROUND_Y + 14 },
+  { h: makeRidge(99, 20,  46, 20, 3), spacing: 70, speed:0.30, y:GROUND_Y + 18 },
+];
+const clouds = [
+  { x: 120, y: 90,  s: 1.0, v: 0.04 },
+  { x: 520, y: 150, s: 0.7, v: 0.03 },
+  { x: 800, y: 70,  s: 1.3, v: 0.05 },
+];
+const stars = (() => {                 // 夜晚的星星，開場先排好位置
+  let r = 1234, out = [];
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++)
+    out.push({ x: rnd() * W, y: rnd() * (GROUND_Y - 120), r: 0.6 + rnd() * 1.4, p: rnd() * 6.3 });
+  return out;
+})();
+// 遠處的鳥群：純裝飾，飛得很高，不會撞到
+const flock = [];
+for (let i = 0; i < 5; i++)
+  flock.push({ x: Math.random() * W, y: 50 + Math.random() * 140,
+               s: 0.5 + Math.random() * 0.6, v: 18 + Math.random() * 22, p: Math.random() * 6.3 });
+
+// 沙漠的仙人掌（裝飾）
+const CACTUS_SPAN = 1100;
+const cacti = [{ x: 80, s: 1.0 }, { x: 340, s: 0.7 }, { x: 560, s: 1.25 }, { x: 800, s: 0.85 }, { x: 1010, s: 1.05 }];
+// 雪山的雪花（裝飾）
+const flakes = [];
+for (let i = 0; i < 80; i++)
+  flakes.push({ x: Math.random() * W, y: Math.random() * GROUND_Y, r: 1 + Math.random() * 2.2, v: 40 + Math.random() * 60 });
+// 火山飄上來的火星（裝飾）
+const embers = [];
+for (let i = 0; i < 36; i++)
+  embers.push({ x: Math.random() * W, y: Math.random() * GROUND_Y, r: 0.8 + Math.random() * 1.8,
+                v: 25 + Math.random() * 45, p: Math.random() * 6.3 });
+// 火山地面的岩漿裂縫（裝飾）：每段 [起點x, 寬度, 鋸齒數]，每 LAVA_SPAN 像素重複一次
+const LAVA_SPAN = 760;
+const lavaCracks = [[40, 120, 4], [250, 70, 3], [420, 150, 5], [640, 90, 3]];
+
+// ---------- 遊戲狀態 ----------
+const STATE = { READY: 0, PLAY: 1, OVER: 2 };
+let state = STATE.READY;
+
+const player = { x: 150, y: GROUND_Y, vy: 0, w: 42, h: 44, onGround: true, squash: 1 };
+let speed, distance, elapsed, obstacles, particles, score, passed, shake;
+let holding = false, holdTime = 0, lastGroundTime = 0, lastPressTime = -99, overAt = 0;
+let sceneIdx = 0, bannerT = 0, bannerText = () => '', speedCap = 0, blendT = 0, diving = false;
+let paused = false, countdown = 0;   // 暫停中？繼續前的倒數還剩幾秒？
+
+let best = 0;
+try { best = parseInt(localStorage.getItem('onejump_best') || '0', 10) || 0; } catch (e) {}
+
+function reset() {
+  speed = CFG.startSpeed;
+  distance = 0; elapsed = 0; score = 0; passed = 0; shake = 0;
+  obstacles = []; particles = [];
+  player.y = GROUND_Y; player.vy = 0; player.onGround = true; player.squash = 1;
+  holdTime = 0; lastGroundTime = 0; lastPressTime = -99; diving = false;
+  sceneIdx = 0; speedCap = CFG.baseCap; blendT = 0;
+  bannerT = 2.0; bannerText = () => sceneName(SCENES[0]);
+  buildPalette(SCENES[0], SCENES[0], 0);
+  spawnAt(W + 340);
+}
+
+function scene() { return SCENES[sceneIdx % SCENES.length]; }
+function nextScene() { return SCENES[(sceneIdx + 1) % SCENES.length]; }
+// 某種裝飾現在該多明顯（0~1），換場景時跟著顏色一起淡入淡出
+function decoWeight(d) {
+  return (scene().deco === d ? 1 - blendT : 0) + (nextScene().deco === d ? blendT : 0);
+}
+
+// ---------- 障礙物 ----------
+// 刺的高度分四級。最高那一級一定要「按住」才跳得過去。
+const HEIGHTS = [36, 58, 86, 120];
+// 飛鳥的大小與高度：下緣離地 BIRD_BOTTOM（站著跑過去安全，跳起來會撞到，急降鑽得過）。
+// 放大鳥（CFG.birdScale）只會往上、往寬長大，下緣高度永遠不變。
+const BIRD_BOTTOM = 127;
+const BIRD_W = Math.round(46 * CFG.birdScale), BIRD_H = Math.round(38 * CFG.birdScale);
+
+function airtime(h) { return (h + 14 <= 110) ? 0.66 : 0.92; }   // 跳過這個高度要滯空多久
+function airtimeOf(o) { return o.kind === 'bird' ? 0.4 : airtime(o.h); }
+
+// ---------- 難度：只看分數，0（最簡單）→ 1（最難），之後一直維持 1 ----------
+function difficulty() {
+  // 分母至少是 1：萬一 diffFull 設得跟 diffStart 一樣（或更小），也不會除以 0 變成 NaN
+  const t = (score - CFG.diffStart) / Math.max(1, CFG.diffFull - CFG.diffStart);
+  return Math.pow(Math.min(1, Math.max(0, t)), CFG.diffCurve);
+}
+function diffValue(key) { return num(CFG.diffEasy[key], CFG.diffHard[key], difficulty()); }
+
+// 障礙物「到達角色面前」要用的 x：快鳥跑得比地面快，要換算成「等效位置」才能比較誰先到
+// （等效位置 = 如果牠用一般速度飛，要在哪裡才會同時間到達角色）
+function arriveX(x, mul) { return player.x + (x - player.x) / mul; }
+
+function addSpike(x, h) {
+  obstacles.push({ kind:'spike', x:x, w:30 + Math.random() * 16, h:h,
+                   top:GROUND_Y - h, bottom:GROUND_Y, scored:false,
+                   style:scene().spikeStyle });   // 記住出生當下的造型，換場時舊刺不會突然變樣
+}
+// x 是「等效位置」：快鳥會自動被放得更遠，到達角色的時間跟一般障礙放在 x 一樣。
+// inCombo：是不是「刺＋鳥」組合裡的鳥
+function addBird(x, inCombo) {
+  const sp = BIRDS[scene().birds] ? scene().birds : 'gull';   // 品種記在鳥身上，換場時不會變
+  const b = BIRDS[sp];
+  let fly = b.fly;
+  if (difficulty() < (CFG.flyUnlock[fly] || 0)) fly = 'straight';   // 難度還不夠，先直飛
+  if (fly === 'dash' && inCombo && !CFG.dashInCombo) fly = 'straight';
+  const mul = fly === 'dash' ? (b.dashSpeed || 1.3) : 1;   // 沒寫 dashSpeed 就用 1.3 倍
+  const o = { kind:'bird', species:sp, fly:fly, mul:mul,
+              x: player.x + (x - player.x) * mul,          // 快鳥放遠一點（mul = 1 時就是 x）
+              w:BIRD_W, h:BIRD_H, lift:0, phase:Math.random() * Math.PI * 2,
+              flapOff:Math.random() * Math.PI * 2, scored:false };
+  moveBird(o, 0);
+  obstacles.push(o);
+}
+// 鳥的上下位置：每格更新一次，碰撞範圍（top/bottom）跟畫面一起動
+function moveBird(o, dt) {
+  if (o.fly === 'wave') {
+    const b = BIRDS[o.species];
+    o.phase += dt * (b.waveSpeed || 3);                    // 沒寫就用預設值
+    o.lift = (b.waveAmp || 40) * (1 - Math.cos(o.phase)) / 2;    // 0 ~ waveAmp，只往上飄，不會比固定高度低
+  }
+  o.bottom = GROUND_Y - BIRD_BOTTOM - o.lift;
+  o.top = o.bottom - o.h;
+}
+
+// 這次要不要出鳥（草原沒有鳥；開場教學期也不出）
+function rollBird() {
+  return !!scene().birds && elapsed >= CFG.tutorialTime && Math.random() < diffValue('birdChance');
+}
+
+function spawnAt(x, wantBird) {
+  const opening = elapsed < CFG.tutorialTime;
+  if (wantBird === undefined) wantBird = rollBird();
+
+  // 飛鳥：
+  //  ・單獨一隻 → 別跳，直接從下面跑過去
+  //  ・刺後面緊跟一隻 → 跳過刺之後馬上按 ↓ 急降，從鳥下面鑽過去
+  if (!opening && wantBird) {
+    if (Math.random() < CFG.birdComboShare) {
+      addSpike(x, HEIGHTS[Math.floor(Math.random() * 2)]);
+      const s = obstacles[obstacles.length - 1];
+      addBird(s.x + s.w + CFG.birdComboGap + Math.random() * CFG.birdComboRandom, true);
+    } else {
+      addBird(x, false);
+    }
+    return;
+  }
+
+  // 刺的高度：levels 可以有小數，例如 2.5 → 第三級的機率是前兩級的一半
+  const levels = opening ? 1 : diffValue('levels');
+  const h = HEIGHTS[Math.min(HEIGHTS.length - 1, Math.floor(Math.random() * levels))];
+  addSpike(x, h);
+
+  // 三連刺／雙連刺：都是矮刺，一次跳躍剛好能一起跨過
+  if (!opening && h <= 58 && Math.random() < diffValue('tripleChance')) {
+    addSpike(x + 58, HEIGHTS[0]);
+    addSpike(x + 116, HEIGHTS[0]);
+  } else if (!opening && h <= 58 && Math.random() < diffValue('doubleChance')) {
+    addSpike(x + 62 + Math.random() * 24, HEIGHTS[Math.floor(Math.random() * 2)]);
+  }
+}
+
+function spawnNext() {
+  const prev = obstacles[obstacles.length - 1];
+  const wantBird = rollBird();
+  // 間距照「跳過上一個障礙需要的滯空時間」來算，保證來得及落地再跳。
+  // 隨機的部分用兩個亂數平均：大多落在中間，很少出現一長串空白或擠成一團
+  const r = (Math.random() + Math.random()) / 2;
+  let t = (prev ? airtimeOf(prev) : 0.66) + diffValue('gapTime') + r * CFG.gapRandom;
+  if (wantBird || (prev && prev.kind === 'bird')) t += CFG.birdExtraGap;   // 鳥的前後多留一點時間
+  const from = prev ? arriveX(prev.x + prev.w, prev.mul || 1) : W;      // 快鳥用等效位置算
+  spawnAt(Math.max(W + 40, from + speed * t), wantBird);
+}
+
+// ---------- 粒子 ----------
+function burst(x, y, n, color, power) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    particles.push({
+      x, y, color,
+      vx: Math.cos(a) * power * (0.3 + Math.random()),
+      vy: Math.sin(a) * power * (0.3 + Math.random()) - power * 0.3,
+      life: 0.4 + Math.random() * 0.4, age: 0, r: 2 + Math.random() * 3,
+    });
+  }
+}
+
+// ---------- 輸入：一顆按鍵就夠了 ----------
+function startRun() { reset(); paused = false; countdown = 0; state = STATE.PLAY; ui(); musicStart(); }
+function press() {
+  audioInit();
+  if (state === STATE.READY) { startRun(); return; }
+  if (state === STATE.OVER) {
+    if (performance.now() - overAt > 600) startRun();
+    return;
+  }
+  if (paused) { resumeGame(); return; }     // 暫停中：按一下＝繼續（開始倒數）
+  if (countdown > 0) return;                // 倒數中：先不能跳
+  holding = true;
+  lastPressTime = elapsed;
+  tryJump();
+}
+function release() { holding = false; }
+
+// 空中按 ↓：馬上往下衝
+function dive() {
+  if (state !== STATE.PLAY || paused || countdown > 0 || player.onGround || diving) return;
+  diving = true;
+  holding = false;
+  player.vy = Math.max(player.vy, CFG.diveSpeed);
+  player.squash = 1.25;
+  sfx.dive();
+}
+
+function tryJump() {
+  const canJump = player.onGround || (elapsed - lastGroundTime < CFG.coyoteTime);
+  if (state === STATE.PLAY && canJump && player.vy >= 0) {
+    player.vy = -CFG.jumpPower;
+    player.onGround = false;
+    holdTime = 0;
+    player.squash = 1.3;                   // 起跳：拉長變高
+    sfx.jump();
+    burst(player.x, GROUND_Y, 8, P.line, 120);
+    lastPressTime = -99;
+  }
+}
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault();
+    if (!e.repeat) press();
+  }
+});
+addEventListener('keydown', e => {
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); dive(); }
+});
+addEventListener('keyup', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') release();
+});
+// 觸控：點一下跳，往下滑急降
+let swipeY = null;
+function onDown(e) { e.preventDefault(); swipeY = e.clientY; press(); }
+cv.addEventListener('pointerdown', onDown);
+document.querySelectorAll('.screen').forEach(s => s.addEventListener('pointerdown', onDown));
+addEventListener('pointermove', e => {
+  if (swipeY !== null && e.clientY - swipeY > 30) { swipeY = null; dive(); }
+});
+addEventListener('pointerup', () => { swipeY = null; release(); });
+// 瀏覽器中途把觸控拿走（例如判定成捲動、來電、系統手勢）時會送 pointercancel，
+// 之後就不會再有 pointerup，所以這裡也要當作「放開」，免得角色卡在按住狀態
+addEventListener('pointercancel', () => { swipeY = null; release(); });
+
+// ---------- 暫停：P / Esc / 右上角按鈕；切分頁或視窗失焦也會自動暫停 ----------
+// paused 為 true：遊戲完全停住，顯示暫停畫面。
+// countdown > 0：按了繼續，正在倒數 3、2、1，這段時間遊戲也是停住的（角色不會死）。
+function pauseGame() {
+  if (state !== STATE.PLAY || paused) return;   // 只有遊戲進行中能暫停（倒數中也可以再暫停）
+  paused = true;
+  countdown = 0;
+  release(); swipeY = null;                     // 放開「按住」，免得繼續後角色卡在按住狀態
+  musicStop();
+  ui();
+}
+function resumeGame() {
+  if (!paused) return;
+  paused = false;
+  countdown = CFG.resumeCountdown;              // 倒數結束才真正開跑（在 update 裡處理）
+  audioInit();                                  // 有些瀏覽器切回來時聲音會被暫停，順便叫醒
+  ui();
+}
+function togglePause() { if (paused) resumeGame(); else pauseGame(); }
+
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!e.repeat) togglePause(); }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseGame();
+  else last = performance.now();                // 回來時重設計時，避免第一格時間差太大
+});
+addEventListener('blur', pauseGame);
+
+// ---------- update：每一格的運算 ----------
+function update(dt) {
+  // 暫停中：什麼都不動（連背景也停住，畫面整個定格）
+  if (paused) return;
+  // 繼續後的倒數：只扣倒數時間，遊戲本身還是定格；倒數完才接上音樂、開跑
+  if (countdown > 0) {
+    countdown -= dt;
+    if (countdown <= 0) { countdown = 0; musicStart(); }
+    return;
+  }
+
+  // 背景的動畫在哪個狀態都要跑，開始畫面後面才不會是死的
+  clouds.forEach(c => { c.x -= (speed || CFG.startSpeed) * c.v * dt; if (c.x < -150) c.x = W + 150; });
+  flock.forEach(b => { b.x -= b.v * dt; if (b.x < -60) { b.x = W + 60; b.y = 50 + Math.random() * 140; } });
+  flakes.forEach(f => {
+    f.y += f.v * dt;
+    f.x -= ((speed || CFG.startSpeed) * 0.08 + 12) * dt;
+    if (f.y > GROUND_Y) { f.y = -5; f.x = Math.random() * (W + 100); }
+    if (f.x < -5) f.x = W + 5;
+  });
+  embers.forEach(e => {
+    e.y -= e.v * dt;
+    e.x -= ((speed || CFG.startSpeed) * 0.06 + 10) * dt;
+    if (e.y < 20) { e.y = GROUND_Y + 5; e.x = Math.random() * (W + 100); }
+    if (e.x < -5) e.x = W + 5;
+  });
+  if (state !== STATE.PLAY) { bannerT = Math.max(0, bannerT - dt); return; }
+
+  elapsed += dt;
+  distance += speed * dt;
+  score = Math.floor(distance / 10);
+
+  // ---- 加速：速度上限隨分數一路平滑往上爬（不會突然跳一階，也不顯示提示）----
+  speedCap = Math.min(CFG.speedCeiling, CFG.baseCap + CFG.capStep * score / CFG.speedEvery);
+
+  // ---- 場景：每 sceneLength 分換一個，並在切換前先把顏色漸變過去 ----
+  const raw = score / CFG.sceneLength;
+  const idx = Math.floor(raw);
+  if (idx !== sceneIdx) {                       // 換場景了
+    sceneIdx = idx;
+    bannerT = 2.0;
+    bannerText = () => sceneName(scene());      // 只顯示場景名；用函式，遊戲中切語言也會馬上換字
+    shake = 0.45;                               // 換場景抖一下，讓你注意到
+    sfx.scene();
+  }
+  const frac = raw - idx;
+  blendT = frac < CFG.blendStart ? 0 : (frac - CFG.blendStart) / (1 - CFG.blendStart);
+  buildPalette(scene(), nextScene(), blendT);
+
+  speed = Math.min(speedCap, speed + CFG.accel * dt);
+
+  // ---- 跳躍：按住的時候重力變小，所以跳得更高 ----
+  let g = CFG.gravity;
+  if (diving) g *= CFG.diveGravity;
+  else if (holding && player.vy < 0 && holdTime < CFG.maxHoldTime) { g *= CFG.holdGravity; holdTime += dt; }
+  player.vy += g * dt;
+  player.y += player.vy * dt;
+
+  if (player.y >= GROUND_Y) {                   // 碰到地面
+    if (!player.onGround) {
+      burst(player.x, GROUND_Y, diving ? 18 : 10, P.line, diving ? 220 : 140);
+      player.squash = diving ? 0.62 : 0.72;
+      if (diving) { shake = Math.max(shake, 0.18); sfx.diveLand(); } else sfx.land();
+    }
+    player.y = GROUND_Y; player.vy = 0; player.onGround = true; diving = false;
+    lastGroundTime = elapsed;
+    if (elapsed - lastPressTime < CFG.bufferTime) tryJump();
+  } else {
+    player.onGround = false;
+  }
+  player.squash += (1 - player.squash) * Math.min(1, dt * 12);
+
+  // ---- 障礙物：移動、補新的、回收 ----
+  obstacles.forEach(o => {
+    o.x -= speed * (o.mul || 1) * dt;          // 快鳥 mul > 1，飛得比地面快
+    if (o.kind === 'bird') moveBird(o, dt);    // 波浪飛的上下位置（碰撞範圍跟著動）
+  });
+  const last = obstacles[obstacles.length - 1];
+  if (!last || last.x < W) spawnNext();
+  obstacles = obstacles.filter(o => o.x + o.w > -70);
+
+  // ---- 碰撞：方框對方框，左右各內縮 5px，讓「擦過去」真的能過 ----
+  const px = player.x - player.w / 2 + 5, pw = player.w - 10;
+  const pTop = player.y - player.h, pBot = player.y;
+  for (const o of obstacles) {
+    if (px < o.x + o.w && px + pw > o.x && pTop < o.bottom && pBot > o.top) { gameOver(); break; }
+    if (!o.scored && o.x + o.w < px) { o.scored = true; passed++; if (o.kind === 'bird') sfx.dodge(); }
+    if (o.kind === 'bird' && !o.chirped && o.x < W - 20) { o.chirped = true; sfx.chirp(o.species); }   // 鳥飛進畫面時叫一聲
+  }
+
+  particles.forEach(p => { p.age += dt; p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; });
+  particles = particles.filter(p => p.age < p.life);
+
+  shake = Math.max(0, shake - dt * 3.5);
+  bannerT = Math.max(0, bannerT - dt);
+}
+
+function gameOver() {
+  state = STATE.OVER;
+  overAt = performance.now();
+  shake = 1;
+  bannerT = 0;                                  // 收掉還在淡出的橫幅，免得跟結束畫面的字疊在一起
+  burst(player.x, player.y - player.h / 2, 26, '#ffe9d6', 320);
+  sfx.over();
+  musicStop();
+  const isBest = score > best;
+  if (isBest) {
+    best = score;
+    try { localStorage.setItem('onejump_best', String(best)); } catch (e) {}
+  }
+  document.getElementById('newBest').style.visibility = isBest ? 'visible' : 'hidden';
+  ui();
+}
+
+// ---------- draw ----------
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawRidge(r, color) {
+  const scroll = distance * r.speed;
+  const n = r.h.length, sp = r.spacing;
+  const startIdx = Math.floor(scroll / sp);
+  const off = scroll - startIdx * sp;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-off, r.y - r.h[((startIdx % n) + n) % n]);
+  let i = 0;
+  for (let x = -off; x <= W + sp; x += sp, i++)
+    ctx.lineTo(x, r.y - r.h[(((startIdx + i) % n) + n) % n]);
+  ctx.lineTo(W + sp, H); ctx.lineTo(-off, H);
+  ctx.closePath(); ctx.fill();
+}
+
+// 小鳥的翅膀：用兩段弧線畫，角度會隨時間擺動
+function wings(x, y, s, phase, color, lw) {
+  const flap = Math.sin(elapsed * 9 + phase) * 0.5 + 0.5;   // 0~1
+  ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 10 * s, y + 6 * s * flap);
+  ctx.quadraticCurveTo(x - 5 * s, y - 5 * s * flap, x, y);
+  ctx.quadraticCurveTo(x + 5 * s, y - 5 * s * flap, x + 10 * s, y + 6 * s * flap);
+  ctx.stroke();
+}
+
+// ---------- 飛鳥（會撞到的那隻） ----------
+// 側面剪影、頭朝左：鳥迎面朝玩家飛過來（畫面上一直往左移動）。
+// 碰撞框是 o.x ~ o.x+o.w、o.top ~ o.bottom（波浪飛時每格跟著更新）。
+// 每種鳥都畫在一個「46 × 38 的小格子」裡（原點在左下角，往上是負的），再整個放大成 o.w × o.h，
+// 所以畫面和碰撞範圍一起放大：身體下緣貼著 o.bottom、左右大致填滿；翅膀往上抬時會超出上緣（沒關係），
+// 尾巴、火焰會往右（後面）多伸出一點，只是裝飾，不會撞到。
+
+// 翅膀造型：以肩膀為原點、往右（往後）伸出去。down：0~1，越大前緣越往下彎（下壓的樣子）
+function birdWingPath(len, down) {     // 一般鳥：尾端有四根分開的飛羽
+  const s = len / 30;
+  ctx.beginPath();
+  ctx.moveTo(-3 * s, -3 * s);
+  ctx.quadraticCurveTo(12 * s, (-10 + 6 * down) * s, 30 * s, -1 * s);   // 前緣
+  ctx.lineTo(24 * s, 2 * s);                     // 飛羽之間的缺口
+  ctx.lineTo(26 * s, 5 * s);
+  ctx.lineTo(19 * s, 4.5 * s);
+  ctx.lineTo(20 * s, 8 * s);
+  ctx.lineTo(13 * s, 5.5 * s);
+  ctx.lineTo(14 * s, 9 * s);
+  ctx.lineTo(4 * s, 7 * s);
+  ctx.quadraticCurveTo(-4 * s, 5 * s, -3 * s, -3 * s);
+  ctx.closePath();
+}
+function slimWingPath(len, down) {     // 海鷗、螢光鳥：細長尖翅
+  ctx.beginPath();
+  ctx.moveTo(-2, -2.5);
+  ctx.quadraticCurveTo(len * 0.45, -8 + 5 * down, len, 0.5);
+  ctx.quadraticCurveTo(len * 0.5, 4.5, -2, 4);
+  ctx.closePath();
+}
+function roundWingPath(len, down) {    // 貓頭鷹：短而圓的翅膀
+  ctx.beginPath();
+  ctx.moveTo(-2, -3);
+  ctx.quadraticCurveTo(len * 0.45, -12 + 6 * down, len, -2);
+  ctx.quadraticCurveTo(len * 0.95, 6, len * 0.35, 7.5);
+  ctx.quadraticCurveTo(-3, 7, -2, -3);
+  ctx.closePath();
+}
+function batWingPath(len, down) {      // 蝙蝠：蹼狀翅膀，下緣一段一段往內凹
+  ctx.beginPath();
+  ctx.moveTo(-2, -2);
+  ctx.quadraticCurveTo(len * 0.3, -11 + 5 * down, len * 0.55, -9 + 4 * down);   // 往上到手腕
+  ctx.lineTo(len, -3 + 3 * down);                                                // 翼尖
+  ctx.quadraticCurveTo(len * 0.86, 0, len * 0.8, 5);
+  ctx.quadraticCurveTo(len * 0.66, 0.5, len * 0.55, 4.5);
+  ctx.quadraticCurveTo(len * 0.42, 0.5, len * 0.28, 6);
+  ctx.quadraticCurveTo(len * 0.14, 2, -2, 5);
+  ctx.closePath();
+}
+// 畫一片翅膀：填色＋翅尖換色＋外框。dark：遠側那片要暗一點
+function drawWing(pathFn, len, down, b, lw, dark) {
+  pathFn(len, down);
+  ctx.fillStyle = b.wing; ctx.fill();
+  if (b.tip) {                                    // 翅尖：只在翅膀範圍內塗上另一個顏色
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = b.tip; ctx.fillRect(len * 0.68, -20, len, 40);
+    ctx.restore();
+  }
+  if (dark) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill(); }
+  ctx.lineWidth = lw; ctx.stroke();
+}
+// 發光的光暈（不用 shadowBlur，比較省效能）
+function glowDisc(x, y, r, rgb, a) {
+  ctx.fillStyle = 'rgba(' + rgb + ',' + a + ')';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+// 身體＋頭：先描粗框再填色，脖子那邊就不會多一條線
+function bodyHead(bx, by, rx, ry, hx, hy, hr, fill, lw) {
+  ctx.beginPath();
+  ctx.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2);
+  ctx.moveTo(hx + hr, hy);
+  ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+  ctx.lineWidth = lw; ctx.stroke();
+  ctx.fillStyle = fill; ctx.fill();
+}
+function eye(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.37, 0, Math.PI * 2); ctx.fill();
+}
+
+// 各鳥種的畫法：f 是拍翅（1 翅膀最高、-1 最低）；座標都在 46 × 38 的小格子裡
+const BIRD_DRAW = {
+  gull(b, f) {
+    const ang = f > 0 ? -1.1 * f : -0.3 * f, down = f < 0 ? -f : 0;   // 長翅膀往下壓少一點，才不會低過碰撞框
+    ctx.save(); ctx.translate(28, -17); ctx.rotate(ang * 0.9 - 0.12); drawWing(slimWingPath, 30, down, b, 2.2, true); ctx.restore();
+    ctx.beginPath();                                                   // 短短的尾巴
+    ctx.moveTo(38, -14); ctx.lineTo(51, -17); ctx.lineTo(52, -9); ctx.lineTo(38, -8); ctx.closePath();
+    ctx.fillStyle = b.wing; ctx.fill(); ctx.lineWidth = 2.2; ctx.stroke();
+    bodyHead(25, -10.5, 18, 8.5, 11, -18.5, 7.5, b.body, 4.5);
+    ctx.fillStyle = 'rgba(150,170,190,0.35)';                          // 背上一點灰
+    ctx.beginPath(); ctx.ellipse(29, -15, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();                                                   // 細長的黃色嘴巴＋紅點
+    ctx.moveTo(5, -21); ctx.lineTo(-7, -18.2); ctx.lineTo(5, -15.8);
+    ctx.fillStyle = b.beak; ctx.fill(); ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#e0342a'; ctx.beginPath(); ctx.arc(-1.5, -17.6, 1.1, 0, Math.PI * 2); ctx.fill();
+    eye(9.5, -20.5, 2.2, b.eye);
+    ctx.translate(24, -16); ctx.rotate(ang); drawWing(slimWingPath, 36, down, b, 2.2, false);
+  },
+  vulture(b, f) {
+    const ang = f > 0 ? -1.0 * f : -0.4 * f, down = f < 0 ? -f : 0;
+    ctx.save(); ctx.translate(30, -19); ctx.rotate(ang * 0.9 - 0.12); ctx.scale(1, 1.3);
+    drawWing(birdWingPath, 27, down, b, 2.2, true); ctx.restore();
+    ctx.beginPath();                                                   // 方形的尾巴
+    ctx.moveTo(38, -16); ctx.lineTo(54, -18); ctx.lineTo(55, -7); ctx.lineTo(38, -6); ctx.closePath();
+    ctx.fillStyle = b.wing; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
+    bodyHead(26, -11.5, 17.5, 11, 10, -21, 6.2, b.body, 5);
+    ctx.fillStyle = b.head;                                            // 粉紅色禿頭（蓋在身體色上面）
+    ctx.beginPath(); ctx.arc(10, -21, 6.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = b.ruff; ctx.strokeStyle = b.line; ctx.lineWidth = 1.6;   // 白色的領毛
+    ctx.beginPath(); ctx.ellipse(17.5, -16.5, 5.5, 6.5, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();                                                   // 彎鉤狀的嘴
+    ctx.moveTo(6, -24); ctx.quadraticCurveTo(-3, -24, -3, -18.5); ctx.lineTo(-0.5, -19.5); ctx.lineTo(5, -18.5);
+    ctx.fillStyle = b.beak; ctx.fill(); ctx.lineWidth = 1.8; ctx.stroke();
+    eye(8.5, -22.5, 1.9, b.eye);
+    ctx.translate(24, -18); ctx.rotate(ang); ctx.scale(1, 1.3);
+    drawWing(birdWingPath, 33, down, b, 2.2, false);
+  },
+  bat(b, f) {
+    const ang = f > 0 ? -1.2 * f : -0.5 * f, down = f < 0 ? -f : 0;
+    ctx.save(); ctx.translate(26, -17); ctx.rotate(ang * 0.9 - 0.15); drawWing(batWingPath, 26, down, b, 2.2, true); ctx.restore();
+    bodyHead(26, -11, 12, 9.5, 14, -19, 7.5, b.body, 4);
+    ctx.beginPath();                                                   // 兩隻尖耳朵
+    ctx.moveTo(9, -24); ctx.lineTo(8, -34); ctx.lineTo(14, -26);
+    ctx.moveTo(14, -26); ctx.lineTo(17, -35); ctx.lineTo(20, -23.5);
+    ctx.fillStyle = b.body; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = b.beak;                                            // 小尖牙
+    ctx.beginPath(); ctx.moveTo(8, -15.5); ctx.lineTo(9, -12.5); ctx.lineTo(10.2, -15.5); ctx.closePath(); ctx.fill();
+    glowDisc(10.5, -20.5, 4, '255,225,74', 0.35);                     // 發亮的眼睛
+    eye(10.5, -20.5, 2.4, b.eye);
+    ctx.translate(23, -16); ctx.rotate(ang); drawWing(batWingPath, 32, down, b, 2.2, false);
+    ctx.strokeStyle = 'rgba(255,179,214,0.55)'; ctx.lineWidth = 1.2;  // 翅膀的骨架
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(32 * 0.55, -9 + 4 * down);
+    ctx.lineTo(32 * 0.8, 4); ctx.moveTo(32 * 0.55, -9 + 4 * down); ctx.lineTo(32 * 0.55, 4); ctx.stroke();
+  },
+  owl(b, f) {
+    const ang = f > 0 ? -1.0 * f : -0.4 * f, down = f < 0 ? -f : 0;
+    ctx.save(); ctx.translate(30, -20); ctx.rotate(ang * 0.9 - 0.12); drawWing(roundWingPath, 22, down, b, 2.5, true); ctx.restore();
+    ctx.beginPath();                                                   // 短尾巴
+    ctx.moveTo(38, -12); ctx.lineTo(50, -11); ctx.lineTo(48, -4); ctx.lineTo(37, -4); ctx.closePath();
+    ctx.fillStyle = b.wing; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
+    bodyHead(27, -12, 15, 12, 14.5, -21, 11.5, b.body, 5);
+    ctx.beginPath();                                                   // 兩撮耳羽
+    ctx.moveTo(7, -28); ctx.lineTo(5, -38); ctx.lineTo(12.5, -31);
+    ctx.moveTo(16, -32); ctx.lineTo(21, -40); ctx.lineTo(22.5, -29);
+    ctx.fillStyle = b.body; ctx.fill(); ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = b.face;                                            // 淺色的臉盤
+    ctx.beginPath(); ctx.ellipse(12, -21, 8.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = b.tip; ctx.lineWidth = 1.4;                      // 胸口的斑紋
+    ctx.beginPath();
+    [[22, -8], [29, -6], [26, -13], [33, -11]].forEach(p => {
+      ctx.moveTo(p[0] - 2.5, p[1] - 1.5); ctx.lineTo(p[0], p[1]); ctx.lineTo(p[0] + 2.5, p[1] - 1.5);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = b.line;
+    [[8, -23], [15.5, -23]].forEach(p => {                             // 兩個大眼睛
+      ctx.fillStyle = b.eye; ctx.beginPath(); ctx.arc(p[0], p[1], 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 1.2; ctx.stroke();
+      eye(p[0] - 0.6, p[1], 1.8, '#141414');
+    });
+    ctx.beginPath();                                                   // 小小的鉤嘴
+    ctx.moveTo(10.2, -20); ctx.lineTo(12.2, -15.5); ctx.lineTo(13.8, -20); ctx.closePath();
+    ctx.fillStyle = b.beak; ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.translate(27, -18); ctx.rotate(ang); drawWing(roundWingPath, 24, down, b, 2.5, false);
+  },
+  glowbird(b, f) {
+    const ang = f > 0 ? -1.1 * f : -0.35 * f, down = f < 0 ? -f : 0;
+    const tw = Math.sin(elapsed * 6);
+    glowDisc(24, -14, 30, b.glow, 0.13); glowDisc(24, -13, 20, b.glow, 0.2);   // 整隻發光
+    ctx.save(); ctx.translate(27, -17); ctx.rotate(ang * 0.9 - 0.12); drawWing(slimWingPath, 26, down, b, 2, true); ctx.restore();
+    ctx.strokeStyle = b.wing; ctx.lineWidth = 2.4;                     // 兩條長長的發光尾羽
+    ctx.beginPath();
+    ctx.moveTo(36, -12); ctx.quadraticCurveTo(50, -18 + tw * 3, 63, -13 + tw * 2);
+    ctx.moveTo(36, -9);  ctx.quadraticCurveTo(50, -4 - tw * 3, 62, -6 - tw * 2);
+    ctx.stroke();
+    glowDisc(63, -13 + tw * 2, 4.5, b.glow, 0.5); glowDisc(62, -6 - tw * 2, 4, b.glow, 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(63, -13 + tw * 2, 1.8, 0, Math.PI * 2); ctx.arc(62, -6 - tw * 2, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = b.line;
+    bodyHead(24, -11, 15, 8.5, 11, -18, 7.5, b.body, 4);
+    ctx.beginPath();                                                   // 頭上的小羽冠
+    ctx.moveTo(10, -25); ctx.lineTo(13, -31); ctx.lineTo(15, -24.5); ctx.lineTo(18, -29); ctx.lineTo(17.5, -22);
+    ctx.fillStyle = b.wing; ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(5, -20.5); ctx.lineTo(-3, -17.5); ctx.lineTo(5, -15.5);
+    ctx.fillStyle = b.beak; ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke();
+    eye(9, -19.5, 2.2, b.eye);
+    ctx.translate(23, -15); ctx.rotate(ang); drawWing(slimWingPath, 31, down, b, 2, false);
+  },
+  firebird(b, f) {
+    const ang = f > 0 ? -1.1 * f : -0.4 * f, down = f < 0 ? -f : 0;
+    glowDisc(26, -14, 30, b.glow, 0.14); glowDisc(26, -13, 19, b.glow, 0.2);
+    // 火焰尾巴：三層（紅、橘、黃），長度一直晃動
+    [['#ff2d0a', 1.0], ['#ff8a1a', 0.75], ['#ffe36a', 0.5]].forEach((c, i) => {
+      ctx.fillStyle = c[0];
+      ctx.beginPath();
+      ctx.moveTo(36, -17 + i * 2);
+      for (let k = 0; k < 3; k++) {
+        const len = (22 + 8 * Math.sin(elapsed * 17 + k * 2.1 + i)) * c[1];
+        const y = -19 + k * 6.5;
+        ctx.quadraticCurveTo(40 + len * 0.5, y - 4, 38 + len, y + 1);
+        ctx.quadraticCurveTo(40 + len * 0.4, y + 3, 38, y + 5);
+      }
+      ctx.lineTo(36, -5 - i * 2);
+      ctx.closePath(); ctx.fill();
+    });
+    ctx.save(); ctx.translate(30, -19); ctx.rotate(ang * 0.9 - 0.12); drawWing(birdWingPath, 25, down, b, 2.2, true); ctx.restore();
+    bodyHead(25, -11.5, 16.5, 9.5, 12, -19, 8, b.body, 4.5);
+    ctx.beginPath();                                                   // 頭上像火苗的羽冠
+    ctx.moveTo(8, -26); ctx.quadraticCurveTo(10, -34, 14, -36 + Math.sin(elapsed * 15) * 1.5);
+    ctx.quadraticCurveTo(14, -31, 17, -33); ctx.quadraticCurveTo(18, -29, 19, -24);
+    ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,230,120,0.45)';                          // 肚子亮面
+    ctx.beginPath(); ctx.ellipse(22, -6, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(7, -24); ctx.lineTo(-4, -19); ctx.lineTo(7, -15);
+    ctx.fillStyle = b.beak; ctx.fill(); ctx.lineWidth = 1.8; ctx.stroke();
+    eye(9.5, -20.5, 2.5, b.eye);
+    ctx.translate(24, -18); ctx.rotate(ang); drawWing(birdWingPath, 30, down, b, 2.2, false);
+  },
+};
+
+function drawBird(o) {
+  const b = BIRDS[o.species] || BIRDS.gull;
+  const k = o.w / 46;                            // 放大倍數（CFG.birdScale）
+  const L = o.x, B = o.bottom;
+  // 地上淡淡的影子，標出鳥在哪裡（鳥飛越高，影子越淡越小）
+  const fade = 1 - Math.min(0.5, (o.lift || 0) / 120);
+  ctx.fillStyle = 'rgba(0,0,0,' + (0.22 * fade) + ')';
+  ctx.beginPath(); ctx.ellipse(L + o.w / 2, GROUND_Y + 4, 20 * k * fade, 4.5 * fade, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 快速俯衝的鳥：身後拖幾條速度線（長度會閃動，看起來在衝）
+  if (o.fly === 'dash') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    [[-30, 0.6, 40], [-17, 0.35, 64], [-6, 0.75, 34]].forEach((s, i) => {
+      const y = B + s[0] * k, x0 = L + o.w * s[1] + 34 * k;
+      const len = s[2] * k * (0.8 + 0.2 * Math.sin(elapsed * 23 + i * 2));
+      ctx.moveTo(x0, y); ctx.lineTo(x0 + len, y);
+    });
+    ctx.stroke();
+  }
+
+  // 拍翅：f = 1 翅膀最高、-1 最低。用 elapsed 驅動，所以暫停時翅膀也停住
+  const f = Math.sin(elapsed * b.flap + (o.flapOff || 0));
+  ctx.translate(L, B); ctx.scale(k, k);
+  ctx.strokeStyle = b.line;
+  (BIRD_DRAW[o.species] || BIRD_DRAW.gull)(b, f);
+  ctx.restore();
+}
+
+// ---------- 地上的尖刺：每個場景一種造型 ----------
+// 外形一律是「底寬 o.w、頂點在正中間 o.top」的三角形（剛好就是碰撞範圍），只換顏色和花紋。
+// 造型在 addSpike 時記在 o.style（值見 SCENES 上面的說明）。
+function spikePath(o, grow) {              // grow：往外多撐幾像素（畫光暈用）
+  const g = grow || 0;
+  ctx.beginPath();
+  ctx.moveTo(o.x - g, GROUND_Y);
+  ctx.lineTo(o.x + o.w / 2, o.top - g * 1.5);
+  ctx.lineTo(o.x + o.w + g, GROUND_Y);
+  ctx.closePath();
+}
+function spikeSeed(o, k) {                 // 每根刺固定的小亂數（用寬度算，不用另外存，每格都一樣）
+  const v = Math.sin(o.w * 12.9898 + k * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+const SPIKE_DRAW = {
+  // 草原：削尖木樁（木頭色、木紋、削過的淺色尖端）
+  wood(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    spikePath(o); ctx.fillStyle = '#a8692f'; ctx.fill();
+    ctx.fillStyle = '#7d4a1f';                               // 右半邊暗一點，像削出來的斜面
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x + w, GROUND_Y); ctx.lineTo(cx + w * 0.1, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(55,28,8,0.6)'; ctx.lineWidth = 1.3;   // 木紋
+    ctx.beginPath();
+    [0.2, 0.38, 0.6, 0.8].forEach(k => {
+      const bx = x + w * k;
+      ctx.moveTo(bx, GROUND_Y - 2); ctx.lineTo(bx + (cx - bx) * 0.7, GROUND_Y - h * 0.7);
+    });
+    ctx.stroke();
+    ctx.fillStyle = '#ecc48a';                               // 尖端是剛削過的淺色木頭
+    ctx.beginPath(); ctx.moveTo(cx, t);
+    ctx.lineTo(cx - w * 0.12, t + h * 0.24); ctx.lineTo(cx + w * 0.12, t + h * 0.24);
+    ctx.closePath(); ctx.fill();
+    spikePath(o); ctx.strokeStyle = '#3d220c'; ctx.lineWidth = 2.5; ctx.stroke();
+  },
+  // 海邊：礁岩尖石（灰藍岩石＋幾個白色藤壺）
+  rock(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    spikePath(o); ctx.fillStyle = '#5c7389'; ctx.fill();
+    ctx.fillStyle = '#87a0b6';                               // 左邊受光面
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(x + w * 0.4, GROUND_Y);
+    ctx.lineTo(cx - w * 0.06, t + h * 0.45); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(25,35,48,0.55)'; ctx.lineWidth = 1.3;   // 岩石裂縫
+    ctx.beginPath();
+    ctx.moveTo(cx + w * 0.05, t + h * 0.3); ctx.lineTo(cx + w * 0.14, t + h * 0.55); ctx.lineTo(cx + w * 0.08, t + h * 0.8);
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {                            // 藤壺：位置每根刺不同但固定
+      const fy = 0.55 + 0.38 * spikeSeed(o, i);
+      const half = w / 2 * fy * 0.7;
+      const bx = cx + half * (spikeSeed(o, i + 5) * 2 - 1), by = t + h * fy;
+      ctx.fillStyle = '#f3efe4';
+      ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6b7c8a';
+      ctx.beginPath(); ctx.arc(bx, by, 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+    spikePath(o); ctx.strokeStyle = '#1e2a37'; ctx.lineWidth = 2.5; ctx.stroke();
+  },
+  // 沙漠：砂岩尖石（橘褐色、橫向分層條紋）
+  sandstone(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    ctx.save();
+    spikePath(o); ctx.fillStyle = '#cf7d40'; ctx.fill();
+    ctx.clip();
+    const off = spikeSeed(o, 1) * 10;
+    for (let y = GROUND_Y - 4 - off, i = 0; y > t; y -= 9, i++) {
+      ctx.fillStyle = i % 2 ? '#e8a466' : '#a65a26';
+      ctx.fillRect(x, y, w, i % 2 ? 2.5 : 3.5);
+    }
+    ctx.fillStyle = 'rgba(80,30,0,0.25)';                   // 右邊背光
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x + w, GROUND_Y); ctx.lineTo(cx + w * 0.08, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    spikePath(o); ctx.strokeStyle = '#5a2c10'; ctx.lineWidth = 2.5; ctx.stroke();
+  },
+  // 黃昏：暗色金屬刺（紫灰金屬身體＋左邊亮面＋亮色邊緣光，在深色地面上也看得清楚）
+  metal(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    spikePath(o); ctx.fillStyle = '#4b3d60'; ctx.fill();    // 身體：紫灰金屬（比地面亮很多）
+    ctx.fillStyle = '#8a77a8';                               // 左邊的金屬反光面
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(cx - w * 0.08, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(230,220,255,0.55)';                // 反光面上一條細細的高光
+    ctx.beginPath(); ctx.moveTo(cx - 1, t + 4); ctx.lineTo(x + w * 0.22, GROUND_Y - 2); ctx.lineTo(x + w * 0.3, GROUND_Y - 2);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,10,30,0.55)'; ctx.lineWidth = 1.2;   // 兩道橫向的鉚接線
+    ctx.beginPath();
+    [0.45, 0.75].forEach(k => {
+      const y = t + h * k, half = w / 2 * k;
+      ctx.moveTo(cx - half + 1, y); ctx.lineTo(cx + half - 1, y);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = '#0d0714'; ctx.lineWidth = 2; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = '#ffd2e4'; ctx.lineWidth = 1.5;        // 左邊的淡亮邊
+    ctx.beginPath(); ctx.moveTo(x + 1.5, GROUND_Y - 1); ctx.lineTo(cx, t + 2); ctx.stroke();
+    ctx.strokeStyle = '#ff6b9d'; ctx.lineWidth = 3;          // 右邊的亮色邊緣光（加粗）
+    ctx.beginPath(); ctx.moveTo(x + w - 1.5, GROUND_Y - 1); ctx.lineTo(cx, t + 2); ctx.stroke();
+    ctx.fillStyle = '#ffe3ef';                               // 刺尖一點亮光
+    ctx.beginPath(); ctx.arc(cx, t + 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+  },
+  // 雪山：冰刺（半透明淺藍、白色高光，三根冰晶一簇，最高那根頂點在 o.top）
+  ice(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    spikePath(o); ctx.fillStyle = 'rgba(205,240,255,0.88)'; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';                 // 左邊的白色高光面
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x + w * 0.12, GROUND_Y); ctx.lineTo(x + w * 0.34, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3a8cc6'; ctx.lineWidth = 2.5; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;        // 中間的稜線
+    ctx.beginPath(); ctx.moveTo(cx, t + 3); ctx.lineTo(cx + w * 0.06, GROUND_Y - 2); ctx.stroke();
+    const sh = Math.min(h * 0.4, 30);                         // 根部兩根小冰晶（在底寬範圍內，比主刺矮）
+    const shard = (a, b, px, ph) => {
+      ctx.beginPath(); ctx.moveTo(x + w * a, GROUND_Y); ctx.lineTo(x + w * px, GROUND_Y - sh * ph);
+      ctx.lineTo(x + w * b, GROUND_Y); ctx.closePath();
+      ctx.fillStyle = 'rgba(170,222,250,0.92)'; ctx.fill();
+      ctx.strokeStyle = '#3a8cc6'; ctx.lineWidth = 2; ctx.stroke();
+    };
+    shard(0.02, 0.42, 0.16, 1.0);
+    shard(0.6, 0.98, 0.86, 0.75);
+  },
+  // 夜晚：發光水晶（用半透明多畫兩層當光暈，不用 shadowBlur，比較省效能）
+  crystal(o) {
+    const x = o.x, w = o.w, cx = x + w / 2, t = o.top;
+    const pulse = 0.75 + 0.25 * Math.sin(elapsed * 3 + spikeSeed(o, 2) * 6.3);
+    ctx.fillStyle = 'rgba(110,255,215,' + 0.10 * pulse + ')'; spikePath(o, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(110,255,215,' + 0.20 * pulse + ')'; spikePath(o, 3); ctx.fill();
+    spikePath(o); ctx.fillStyle = '#17a98d'; ctx.fill();
+    ctx.fillStyle = '#5ff0cf';                               // 左邊亮面
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(cx - w * 0.05, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#d4fff5'; ctx.lineWidth = 2; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.2;   // 中間的稜線
+    ctx.beginPath(); ctx.moveTo(cx, t + 2); ctx.lineTo(cx - w * 0.05, GROUND_Y - 1); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,' + pulse + ')';     // 尖端一閃一閃
+    ctx.beginPath(); ctx.arc(cx, t + 1, 1.8, 0, Math.PI * 2); ctx.fill();
+  },
+  // 火山：黑色玄武岩尖刺，裂縫透出橘紅岩漿光，刺尖微微發亮
+  lava(o) {
+    const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
+    const pulse = 0.75 + 0.25 * Math.sin(elapsed * 3.5 + spikeSeed(o, 3) * 6.3);
+    spikePath(o); ctx.fillStyle = '#1a1210'; ctx.fill();
+    ctx.fillStyle = '#2e2220';                               // 左邊受光面（被岩漿照亮一點）
+    ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(cx - w * 0.1, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    const s1 = spikeSeed(o, 4) - 0.5;                       // 岩漿裂縫：先粗暗光、再細亮芯
+    const crack = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx + w * 0.04, t + h * 0.22);
+      ctx.lineTo(cx - w * (0.1 + s1 * 0.1), t + h * 0.45);
+      ctx.lineTo(cx + w * 0.1, t + h * 0.66);
+      ctx.lineTo(cx - w * 0.06, GROUND_Y - 1);
+      ctx.moveTo(cx + w * 0.1, t + h * 0.66);
+      ctx.lineTo(cx + w * 0.28, GROUND_Y - 2);
+    };
+    ctx.globalAlpha = 0.45 * pulse; ctx.strokeStyle = '#ff3c0a'; ctx.lineWidth = 4.5; crack(); ctx.stroke();
+    ctx.globalAlpha = pulse;        ctx.strokeStyle = '#ffa23a'; ctx.lineWidth = 1.6; crack(); ctx.stroke();
+    ctx.globalAlpha = 1;
+    spikePath(o); ctx.strokeStyle = '#ff5a1e'; ctx.lineWidth = 2; ctx.stroke();   // 外框帶一點橘紅光
+    ctx.fillStyle = 'rgba(255,190,90,' + pulse + ')';       // 刺尖發亮
+    ctx.beginPath(); ctx.moveTo(cx, t);
+    ctx.lineTo(cx - w * 0.07, t + h * 0.14); ctx.lineTo(cx + w * 0.07, t + h * 0.14);
+    ctx.closePath(); ctx.fill();
+  },
+};
+function drawSpike(o) {
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  (SPIKE_DRAW[o.style] || SPIKE_DRAW.metal)(o);
+  ctx.restore();
+}
+
+function draw() {
+  ctx.save();
+  if (shake > 0 && !paused && countdown <= 0) {   // 暫停／倒數時畫面不要一直抖
+    const s = shake * shake * 11;
+    ctx.translate((Math.random() - .5) * s, (Math.random() - .5) * s);
+  }
+
+  // 天空
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, P.skyTop);
+  sky.addColorStop(1, P.skyBottom);
+  ctx.fillStyle = sky;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  // 星星（只有夜晚看得到，會微微閃爍）
+  if (P.stars > 0.02) {
+    ctx.fillStyle = '#ffffff';
+    stars.forEach(s => {
+      ctx.globalAlpha = P.stars * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 2 + s.p)));
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // 太陽／月亮
+  const sx = W * 0.74, sy = GROUND_Y - 108;
+  const glow = ctx.createRadialGradient(sx, sy, 10, sx, sy, 190);
+  glow.addColorStop(0, 'rgba(255,225,170,' + P.glow + ')');
+  glow.addColorStop(1, 'rgba(255,210,150,0)');
+  ctx.fillStyle = glow; ctx.fillRect(sx - 190, sy - 190, 380, 380);
+  ctx.fillStyle = P.orb;
+  ctx.beginPath(); ctx.arc(sx, sy, P.orbR, 0, Math.PI * 2); ctx.fill();
+
+  // 雲
+  const puffs = [[-54, 4, 20], [-22, -8, 30], [14, -3, 26], [46, 6, 17]];
+  ctx.globalAlpha = P.cloudA; ctx.fillStyle = P.cloud;
+  clouds.forEach(c => {
+    ctx.beginPath();
+    puffs.forEach(p => {
+      ctx.moveTo(c.x + (p[0] + p[2]) * c.s, c.y + p[1] * c.s);
+      ctx.arc(c.x + p[0] * c.s, c.y + p[1] * c.s, p[2] * c.s, 0, Math.PI * 2);
+    });
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 遠處的鳥群（裝飾用，飛很高，撞不到）
+  if (P.flock > 0.04) {
+    ctx.globalAlpha = P.flock * 0.8;
+    flock.forEach(b => {
+      wings(b.x, b.y, b.s * 1.4, b.p, P.ridge[2], 2.4);
+      wings(b.x - 30 * b.s, b.y + 15 * b.s, b.s * 1.1, b.p + 1.1, P.ridge[2], 2.1);
+      wings(b.x + 28 * b.s, b.y + 17 * b.s, b.s * 1.0, b.p + 2.2, P.ridge[2], 1.9);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  ridges.forEach((r, i) => drawRidge(r, P.ridge[i]));
+
+  // 海邊：一片會動的海
+  const wSea = decoWeight('sea');
+  if (wSea > 0.01) {
+    ctx.globalAlpha = wSea;
+    const top = GROUND_Y - 64;
+    const sea = ctx.createLinearGradient(0, top, 0, GROUND_Y);
+    sea.addColorStop(0, '#3fa7d6'); sea.addColorStop(1, '#1d6a98');
+    ctx.fillStyle = sea; ctx.fillRect(0, top, W, 64);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    for (let row = 0; row < 4; row++) {
+      const y = top + 9 + row * 14, step = 90 + row * 22;
+      const off = (distance * (0.2 + row * 0.12) + row * 37) % step;
+      for (let x = -off; x < W; x += step) ctx.fillRect(x, y, 24 + row * 7, 2);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.7)';                    // 浪花打上岸
+    ctx.fillRect(0, GROUND_Y - 4, W, 2 + Math.sin(elapsed * 2.4) * 1.5 + 1.5);
+    ctx.globalAlpha = 1;
+  }
+
+  // 沙漠：路邊的仙人掌
+  const wCactus = decoWeight('cactus');
+  if (wCactus > 0.01) {
+    ctx.globalAlpha = wCactus;
+    ctx.fillStyle = P.ridge[2];
+    cacti.forEach(c => {
+      const x = ((c.x - distance * 0.45) % CACTUS_SPAN + CACTUS_SPAN) % CACTUS_SPAN - 60;
+      const s = c.s, y = GROUND_Y;
+      roundRect(x - 7 * s, y - 72 * s, 14 * s, 72 * s, 7 * s); ctx.fill();
+      roundRect(x - 22 * s, y - 50 * s, 10 * s, 26 * s, 5 * s); ctx.fill();
+      roundRect(x - 22 * s, y - 31 * s, 20 * s, 9 * s, 4 * s); ctx.fill();
+      roundRect(x + 12 * s, y - 60 * s, 10 * s, 28 * s, 5 * s); ctx.fill();
+      roundRect(x + 2 * s, y - 40 * s, 20 * s, 9 * s, 4 * s); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // 地面
+  ctx.fillStyle = P.ground;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  ctx.fillStyle = P.line;
+  ctx.fillRect(0, GROUND_Y - 2, W, 2);
+  ctx.globalAlpha = 0.18;
+  for (let x = -(distance % 46); x < W; x += 46) ctx.fillRect(x, GROUND_Y + 26, 22, 3);
+  for (let x = -((distance * 1.5) % 70); x < W; x += 70) ctx.fillRect(x, GROUND_Y + 54, 34, 2);
+  ctx.globalAlpha = 1;
+
+  // 雪山：飄雪
+  const wSnow = decoWeight('snow');
+  if (wSnow > 0.01) {
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = wSnow * 0.85;
+    flakes.forEach(f => { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+
+  // 火山：地平線的熱光、地上發光的岩漿裂縫、飄上來的火星
+  const wLava = decoWeight('lava');
+  if (wLava > 0.01) {
+    const pulse = 0.8 + 0.2 * Math.sin(elapsed * 2.2);
+    ctx.fillStyle = '#ff5a1e';                                 // 地平線上的熱光（疊幾層半透明，不用漸層）
+    for (let i = 0; i < 4; i++) {
+      ctx.globalAlpha = wLava * 0.09 * pulse;
+      ctx.fillRect(0, GROUND_Y - 8 - i * 9, W, 8 + i * 9);
+    }
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const off = distance % LAVA_SPAN;
+    for (let pass = 0; pass < 2; pass++) {                     // 第一次畫粗的暗光、第二次畫細的亮芯
+      ctx.globalAlpha = wLava * (pass ? 0.95 : 0.35) * pulse;
+      ctx.strokeStyle = pass ? '#ffb347' : '#ff4a12';
+      ctx.lineWidth = pass ? 1.6 : 5;
+      ctx.beginPath();
+      for (let base = -off; base < W; base += LAVA_SPAN) {
+        lavaCracks.forEach(c => {
+          const x0 = base + c[0], seg = c[1] / c[2];
+          if (x0 > W || x0 + c[1] < 0) return;
+          ctx.moveTo(x0, GROUND_Y + 16);
+          for (let k = 1; k <= c[2]; k++)
+            ctx.lineTo(x0 + seg * k, GROUND_Y + 16 + (k % 2 ? 9 : -2) + (k === c[2] ? 14 : 0));
+        });
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffa040';                                 // 火星
+    embers.forEach(e => {
+      ctx.globalAlpha = wLava * (0.45 + 0.45 * Math.sin(elapsed * 6 + e.p));
+      ctx.fillRect(e.x, e.y, e.r * 1.6, e.r * 1.6);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // 速度線（跑很快時才出現）
+  const fast = (speed - CFG.startSpeed) / (CFG.speedCeiling - CFG.startSpeed);
+  if (state === STATE.PLAY && fast > 0.3) {
+    ctx.strokeStyle = 'rgba(255,255,255,' + (fast - 0.3) * 0.3 + ')';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 7; i++) {
+      const y = 80 + ((i * 131 + distance * 2.2) % (GROUND_Y - 150));
+      const x = W - ((distance * 3 + i * 220) % (W + 300));
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 40 + (i % 3) * 30, y); ctx.stroke();
+    }
+  }
+
+  // 障礙物
+  obstacles.forEach(o => {
+    if (o.kind === 'bird') drawBird(o);
+    else drawSpike(o);
+  });
+
+  // 玩家
+  if (state !== STATE.OVER) {
+    const sq = player.squash;
+    const w = player.w / sq, h = player.h * sq;
+    const x = player.x - w / 2, y = player.y - h;
+
+    const alt = Math.min(1, (GROUND_Y - player.y) / 200);
+    ctx.fillStyle = 'rgba(0,0,0,' + 0.3 * (1 - alt) + ')';
+    ctx.beginPath();
+    ctx.ellipse(player.x, GROUND_Y + 5, 20 * (1 - alt * 0.4), 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (diving) {                                  // 急降時的殘影
+      ctx.fillStyle = 'rgba(255,233,214,.25)';
+      roundRect(x, y - 26, w, h, 10); ctx.fill();
+      ctx.fillStyle = 'rgba(255,233,214,.12)';
+      roundRect(x, y - 50, w, h, 10); ctx.fill();
+    }
+    ctx.fillStyle = '#ffe9d6';
+    roundRect(x, y, w, h, 10); ctx.fill();
+    ctx.fillStyle = '#2b1b4d';
+    const ey = y + h * 0.36;
+    ctx.beginPath(); ctx.arc(x + w * 0.60, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + w * 0.84, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 粒子
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 分數
+  if (state === STATE.PLAY) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,.95)';
+    ctx.font = '800 44px Outfit, sans-serif';
+    ctx.fillText(score, W - scoreRight, 62);
+    ctx.font = '600 12px Outfit, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.fillText(T().bestShort + ' ' + best, W - scoreRight, 82);
+  }
+
+  // 換場景的提示字（淡入淡出）
+  if (bannerT > 0) {
+    ctx.globalAlpha = Math.min(1, bannerT * 2) * Math.min(1, (2.0 - bannerT) * 4);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 34px Outfit, sans-serif';
+    ctx.fillText(bannerText(), W / 2, 110);
+    ctx.globalAlpha = 1;
+  }
+
+  // 繼續前的倒數 3、2、1（畫面中間的大字，每個數字會從大縮小）
+  if (countdown > 0) {
+    const n = Math.ceil(countdown);
+    const f = n - countdown;                    // 這個數字已經顯示多久（0~1）
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(10,8,16,.35)';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.globalAlpha = 1 - f * 0.5;
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 ' + Math.round(150 - f * 40) + 'px Outfit, sans-serif';
+    ctx.fillText(n, W / 2, H / 2);
+    ctx.globalAlpha = 1;
+    ctx.textBaseline = 'alphabetic';
+  }
+  ctx.textAlign = 'left';
+
+  ctx.restore();
+}
+
+// ---------- 聲音開關：按 M 或點左上角 ----------
+const muteBtn = document.getElementById('muteBtn');
+muteBtn.textContent = muted ? '🔇' : '🔊';
+muteBtn.addEventListener('pointerdown', e => e.stopPropagation());
+muteBtn.addEventListener('click', e => { e.stopPropagation(); audioInit(); setMuted(!muted); muteBtn.blur(); });
+addEventListener('keydown', e => { if (e.code === 'KeyM') { audioInit(); setMuted(!muted); } });
+
+// ---------- 選單 ----------
+const touch = matchMedia('(hover: none)').matches;   // 手機／平板（沒有滑鼠）就顯示「點一下」的說明
+
+// 把畫面上所有文字換成目前的語言（開場時、切換語言時都會呼叫）
+function applyLang() {
+  const t = T();
+  const set = (id, s) => { document.getElementById(id).textContent = s; };
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  set('startHint', touch ? t.startTouch : t.startKeyboard);
+  set('overHint',  touch ? t.overTouch  : t.overKeyboard);
+  document.getElementById('howto').innerHTML = touch ? t.howtoTouch : t.howtoKeyboard;
+  set('lblScore', t.score);
+  set('lblBest', t.best);
+  set('lblPassed', t.passed);
+  set('lblReached', t.reached);
+  set('newBest', t.newBest);
+  muteBtn.title = t.muteTitle;
+  muteBtn.setAttribute('aria-label', t.muteLabel);
+  langBtn.textContent = t.langBtn;
+  langBtn.title = t.langTitle;
+  langBtn.setAttribute('aria-label', t.langTitle);
+  set('pausedTitle', t.paused);
+  set('pauseSub', t.pauseSub(CFG.resumeCountdown));
+  set('pauseHint', touch ? t.pauseTouch : t.pauseKeyboard);
+  set('rotateHint', t.rotateHint);   // 顯示／隱藏由 CSS 決定（只有觸控＋直拿才看得到）
+  updatePauseBtn();
+  if (state === STATE.OVER) set('reached', sceneName(scene()));
+}
+
+// ---------- 暫停按鈕（右上角）：只有遊戲進行中才出現 ----------
+const pauseBtn = document.getElementById('pauseBtn');
+function updatePauseBtn() {
+  const t = T();
+  pauseBtn.classList.toggle('hide', state !== STATE.PLAY);
+  pauseBtn.textContent = paused ? '▶' : '❚❚';
+  pauseBtn.title = paused ? t.resumeTitle : t.pauseTitle;
+  pauseBtn.setAttribute('aria-label', pauseBtn.title);
+}
+pauseBtn.addEventListener('pointerdown', e => e.stopPropagation());   // 不要讓點按鈕變成「跳一下」
+pauseBtn.addEventListener('click', e => { e.stopPropagation(); audioInit(); togglePause(); pauseBtn.blur(); });
+
+// ---------- 語言切換：點左上角「中 / EN」按鈕 ----------
+const langBtn = document.getElementById('langBtn');
+function setLang(l) {
+  lang = l;
+  try { localStorage.setItem('onejump_lang', l); } catch (e) {}
+  applyLang();
+}
+langBtn.addEventListener('pointerdown', e => e.stopPropagation());   // 不要讓點按鈕變成「跳一下」
+langBtn.addEventListener('click', e => { e.stopPropagation(); setLang(lang === 'zh' ? 'en' : 'zh'); langBtn.blur(); });
+applyLang();
+
+function ui() {
+  document.getElementById('startScreen').classList.toggle('hide', state !== STATE.READY);
+  document.getElementById('overScreen').classList.toggle('hide', state !== STATE.OVER);
+  document.getElementById('pauseScreen').classList.toggle('hide', !paused);
+  updatePauseBtn();
+  if (state === STATE.OVER) {
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('bestScore').textContent = best;
+    document.getElementById('passed').textContent = passed;
+    document.getElementById('reached').textContent = sceneName(scene());
+  }
+}
+
+// ---------- 主迴圈 ----------
+let last = performance.now();
+function loop(now) {
+  // 這一格經過幾秒：最多算 0.033 秒（卡頓時不會一次跳太遠），也不能是負的
+  // （瀏覽器給的時間偶爾會比上一次記下的還早，負的會讓遊戲倒退）
+  const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+reset();
+state = STATE.READY;
+bannerT = 0;
+ui();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
