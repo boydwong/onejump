@@ -236,9 +236,9 @@ const SCENES = [
   {
     id: 'desert',  name: { zh: '沙漠', en: 'Desert' },
     deco: 'cactus',
-    skyTop:'#4f9fd6', skyBottom:'#ffd79c',
-    orb:'#fff4c2', orbR:54, glow:0.75, stars:0.00,
-    ridge:['#ecc28a','#d89f5e','#b97a3e'],
+    skyTop:'#4f9fd6', skyBottom:'#f6e2bf',
+    orb:'#fff4c2', orbR:46, glow:0.45, stars:0.00,
+    ridge:['#d6c2c6','#e8d2ab','#d9bd8f'],
     ground:'#8a5a2e', line:'#ffd08a',
     spike:'#3f2412',  edge:'#ffb347',
     cloud:'#ffffff',  cloudA:0.12,  flock:0.20,
@@ -248,10 +248,10 @@ const SCENES = [
   {
     id: 'dusk',    name: { zh: '黃昏', en: 'Dusk' },
     deco: '',
-    skyTop:'#2b1b4d', skyBottom:'#ff7a52',
-    orb:'#ffd98a', orbR:46, glow:0.55, stars:0.12,
-    ridge:['#6b4470','#452a56','#271740'],
-    ground:'#1d1226', line:'#ff9a6b',
+    skyTop:'#33285a', skyBottom:'#f0a07a',
+    orb:'#ffd98a', orbR:46, glow:0.45, stars:0.12,
+    ridge:['#7a6488','#574a6e','#3b3350'],
+    ground:'#251f33', line:'#ff9a6b',
     spike:'#1a1020',  edge:'#ff6b9d',
     cloud:'#ffd6c0',  cloudA:0.18,  flock:0.55,
     spikeStyle:'metal',
@@ -260,22 +260,22 @@ const SCENES = [
   {
     id: 'snow',    name: { zh: '雪山', en: 'Snowy Peak' },
     deco: 'snow',
-    skyTop:'#6f8db4', skyBottom:'#e3ecf6',
-    orb:'#ffffff', orbR:30, glow:0.35, stars:0.00,
-    ridge:['#e4ecf5','#b9cade','#8ba2bf'],
+    skyTop:'#7089ab', skyBottom:'#cdd8e6',
+    orb:'#ffffff', orbR:30, glow:0.25, stars:0.00,
+    ridge:['#d3dce8','#a7b7cc','#7f93ad'],
     ground:'#3b4c64', line:'#ffffff',
     spike:'#1b2638',  edge:'#5fd8ff',
-    cloud:'#ffffff',  cloudA:0.42,  flock:0.00,
+    cloud:'#ffffff',  cloudA:0.32,  flock:0.00,
     spikeStyle:'ice',
     birds:'owl',
   },
   {
     id: 'night',   name: { zh: '夜晚', en: 'Night' },
     deco: '',
-    skyTop:'#070a1f', skyBottom:'#26406b',
-    orb:'#eaf2ff', orbR:34, glow:0.30, stars:1.00,
-    ridge:['#32456e','#1c2745','#0e1426'],
-    ground:'#080c18', line:'#7fd4ff',
+    skyTop:'#121a3c', skyBottom:'#3a5583',
+    orb:'#eaf2ff', orbR:34, glow:0.30, stars:0.80,
+    ridge:['#44598a','#2e3f68','#1f2b4a'],
+    ground:'#141b2e', line:'#7fd4ff',
     spike:'#05070f',  edge:'#8affd8',
     cloud:'#9fb6d8',  cloudA:0.10,  flock:0.30,
     spikeStyle:'crystal',
@@ -284,12 +284,12 @@ const SCENES = [
   {
     id: 'volcano', name: { zh: '火山', en: 'Volcano' },   // 最難的一關
     deco: 'lava',
-    skyTop:'#1f0b0d', skyBottom:'#8c2e14',               // 深紅褐到暗橘，像被煙燻過
+    skyTop:'#2a1e24', skyBottom:'#7d4a3c',               // 煙灰褐，像被煙燻過
     orb:'#c8341c', orbR:48, glow:0.30, stars:0.00,        // 被煙遮住的暗紅太陽
-    ridge:['#4a2422','#2c1616','#150b0b'],                // 暗色玄武岩山脊
-    ground:'#0b0707', line:'#ff6a2a',                     // 黑色地面＋橘紅地平線
+    ridge:['#7a5650','#634239','#4d332c'],                // 煙灰褐色山脊
+    ground:'#191110', line:'#ff6a2a',                     // 黑色地面＋橘紅地平線
     spike:'#140a08',  edge:'#ff7a2a',
-    cloud:'#3b2b29',  cloudA:0.50,  flock:0.00,           // 雲改成灰黑色的煙
+    cloud:'#5a4844',  cloudA:0.40,  flock:0.00,           // 雲改成灰褐色的煙
     spikeStyle:'lava',
     birds:'firebird',
   },
@@ -321,10 +321,10 @@ const BIRDS = {
     body:'#6b4122', wing:'#3e2413', tip:'#24140a', beak:'#f1e2c0', line:'#1e0f05', eye:'#141414',
     head:'#e88f86', ruff:'#f4ece0',
   },
-  bat: {       // 蝙蝠：深紫色、尖耳朵、蹼狀翅膀，邊緣用亮粉紅描邊，在暗色山脊前也看得到
+  bat: {       // 蝙蝠：黑色剪影、尖耳朵、蹼狀翅膀，邊緣用暖橘描邊，在夕陽和山脊前都看得到
     name: '蝙蝠', fly: 'wave', flap: 14, waveAmp: 34, waveSpeed: 4.6,
     chirp: ['square', 3200, 2600, 0.04, 3],
-    body:'#43265a', wing:'#5e3478', tip:'#2a1438', beak:'#ffd0e6', line:'#ffb3d6', eye:'#ffe14a',
+    body:'#1e1826', wing:'#2c2438', tip:'#120e18', beak:'#ffd0e6', line:'#ffc79a', eye:'#ffe14a',
   },
   owl: {       // 貓頭鷹：褐色、圓滾滾、大眼睛、耳羽，在白色雪山前很顯眼
     name: '貓頭鷹', fly: 'wave', flap: 6, waveAmp: 46, waveSpeed: 2.6,
@@ -1229,7 +1229,7 @@ const BIRD_DRAW = {
     glowDisc(10.5, -20.5, 4, '255,225,74', 0.35);                     // 發亮的眼睛
     eye(10.5, -20.5, 2.4, b.eye);
     ctx.translate(23, -16); ctx.rotate(ang); drawWing(batWingPath, 32, down, b, 2.2, false);
-    ctx.strokeStyle = 'rgba(255,179,214,0.55)'; ctx.lineWidth = 1.2;  // 翅膀的骨架
+    ctx.strokeStyle = 'rgba(255,199,154,0.55)'; ctx.lineWidth = 1.2;  // 翅膀的骨架
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(32 * 0.55, -9 + 4 * down);
     ctx.lineTo(32 * 0.8, 4); ctx.moveTo(32 * 0.55, -9 + 4 * down); ctx.lineTo(32 * 0.55, 4); ctx.stroke();
   },
@@ -1409,64 +1409,64 @@ const SPIKE_DRAW = {
     }
     spikePath(o); ctx.strokeStyle = '#1e2a37'; ctx.lineWidth = 2.5; ctx.stroke();
   },
-  // 沙漠：砂岩尖石（橘褐色、橫向分層條紋）
+  // 沙漠：砂岩尖石（深紅砂岩色、橫向分層條紋、深色粗外框）
   sandstone(o) {
     const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
     ctx.save();
-    spikePath(o); ctx.fillStyle = '#cf7d40'; ctx.fill();
+    spikePath(o); ctx.fillStyle = '#b5482a'; ctx.fill();
     ctx.clip();
     const off = spikeSeed(o, 1) * 10;
     for (let y = GROUND_Y - 4 - off, i = 0; y > t; y -= 9, i++) {
-      ctx.fillStyle = i % 2 ? '#e8a466' : '#a65a26';
+      ctx.fillStyle = i % 2 ? '#d9774a' : '#7e2e18';
       ctx.fillRect(x, y, w, i % 2 ? 2.5 : 3.5);
     }
     ctx.fillStyle = 'rgba(80,30,0,0.25)';                   // 右邊背光
     ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x + w, GROUND_Y); ctx.lineTo(cx + w * 0.08, GROUND_Y);
     ctx.closePath(); ctx.fill();
     ctx.restore();
-    spikePath(o); ctx.strokeStyle = '#5a2c10'; ctx.lineWidth = 2.5; ctx.stroke();
+    spikePath(o); ctx.strokeStyle = '#3a1408'; ctx.lineWidth = 3; ctx.stroke();
   },
-  // 黃昏：暗色金屬刺（紫灰金屬身體＋左邊亮面＋亮色邊緣光，在深色地面上也看得清楚）
+  // 黃昏：亮鋼灰金屬刺（鋼灰身體＋左邊亮面＋夕陽橘邊緣光，和紫色山脊分得開）
   metal(o) {
     const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
-    spikePath(o); ctx.fillStyle = '#4b3d60'; ctx.fill();    // 身體：紫灰金屬（比地面亮很多）
-    ctx.fillStyle = '#8a77a8';                               // 左邊的金屬反光面
+    spikePath(o); ctx.fillStyle = '#9aa1b2'; ctx.fill();    // 身體：鋼灰金屬
+    ctx.fillStyle = '#d5dae4';                               // 左邊的金屬反光面
     ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(cx - w * 0.08, GROUND_Y);
     ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(230,220,255,0.55)';                // 反光面上一條細細的高光
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';                // 反光面上一條細細的高光
     ctx.beginPath(); ctx.moveTo(cx - 1, t + 4); ctx.lineTo(x + w * 0.22, GROUND_Y - 2); ctx.lineTo(x + w * 0.3, GROUND_Y - 2);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(20,10,30,0.55)'; ctx.lineWidth = 1.2;   // 兩道橫向的鉚接線
+    ctx.strokeStyle = 'rgba(20,10,30,0.45)'; ctx.lineWidth = 1.2;   // 兩道橫向的鉚接線
     ctx.beginPath();
     [0.45, 0.75].forEach(k => {
       const y = t + h * k, half = w / 2 * k;
       ctx.moveTo(cx - half + 1, y); ctx.lineTo(cx + half - 1, y);
     });
     ctx.stroke();
-    ctx.strokeStyle = '#0d0714'; ctx.lineWidth = 2; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = '#120c1a'; ctx.lineWidth = 3; spikePath(o); ctx.stroke();
     ctx.strokeStyle = '#ffd2e4'; ctx.lineWidth = 1.5;        // 左邊的淡亮邊
     ctx.beginPath(); ctx.moveTo(x + 1.5, GROUND_Y - 1); ctx.lineTo(cx, t + 2); ctx.stroke();
-    ctx.strokeStyle = '#ff6b9d'; ctx.lineWidth = 3;          // 右邊的亮色邊緣光（加粗）
+    ctx.strokeStyle = '#ffb070'; ctx.lineWidth = 2.5;        // 右邊的夕陽反光
     ctx.beginPath(); ctx.moveTo(x + w - 1.5, GROUND_Y - 1); ctx.lineTo(cx, t + 2); ctx.stroke();
-    ctx.fillStyle = '#ffe3ef';                               // 刺尖一點亮光
+    ctx.fillStyle = '#fff4e0';                               // 刺尖一點亮光
     ctx.beginPath(); ctx.arc(cx, t + 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
   },
-  // 雪山：冰刺（半透明淺藍、白色高光，三根冰晶一簇，最高那根頂點在 o.top）
+  // 雪山：冰刺（冰河藍、深藍外框、淺色高光，三根冰晶一簇，最高那根頂點在 o.top）
   ice(o) {
     const x = o.x, w = o.w, h = o.h, cx = x + w / 2, t = o.top;
-    spikePath(o); ctx.fillStyle = 'rgba(205,240,255,0.88)'; ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';                 // 左邊的白色高光面
+    spikePath(o); ctx.fillStyle = 'rgba(62,156,220,0.95)'; ctx.fill();
+    ctx.fillStyle = 'rgba(190,235,255,0.85)';                 // 左邊的淺色高光面
     ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x + w * 0.12, GROUND_Y); ctx.lineTo(x + w * 0.34, GROUND_Y);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#3a8cc6'; ctx.lineWidth = 2.5; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = '#0f3a66'; ctx.lineWidth = 3; spikePath(o); ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;        // 中間的稜線
     ctx.beginPath(); ctx.moveTo(cx, t + 3); ctx.lineTo(cx + w * 0.06, GROUND_Y - 2); ctx.stroke();
     const sh = Math.min(h * 0.4, 30);                         // 根部兩根小冰晶（在底寬範圍內，比主刺矮）
     const shard = (a, b, px, ph) => {
       ctx.beginPath(); ctx.moveTo(x + w * a, GROUND_Y); ctx.lineTo(x + w * px, GROUND_Y - sh * ph);
       ctx.lineTo(x + w * b, GROUND_Y); ctx.closePath();
-      ctx.fillStyle = 'rgba(170,222,250,0.92)'; ctx.fill();
-      ctx.strokeStyle = '#3a8cc6'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(110,190,238,0.97)'; ctx.fill();
+      ctx.strokeStyle = '#0f3a66'; ctx.lineWidth = 2.5; ctx.stroke();
     };
     shard(0.02, 0.42, 0.16, 1.0);
     shard(0.6, 0.98, 0.86, 0.75);
@@ -1477,11 +1477,12 @@ const SPIKE_DRAW = {
     const pulse = 0.75 + 0.25 * Math.sin(elapsed * 3 + spikeSeed(o, 2) * 6.3);
     ctx.fillStyle = 'rgba(110,255,215,' + 0.10 * pulse + ')'; spikePath(o, 6); ctx.fill();
     ctx.fillStyle = 'rgba(110,255,215,' + 0.20 * pulse + ')'; spikePath(o, 3); ctx.fill();
-    spikePath(o); ctx.fillStyle = '#17a98d'; ctx.fill();
+    spikePath(o); ctx.fillStyle = '#1fc79f'; ctx.fill();
+    ctx.strokeStyle = '#04261e'; ctx.lineWidth = 4; spikePath(o); ctx.stroke();   // 深色外框，跟背景隔開
     ctx.fillStyle = '#5ff0cf';                               // 左邊亮面
     ctx.beginPath(); ctx.moveTo(cx, t); ctx.lineTo(x, GROUND_Y); ctx.lineTo(cx - w * 0.05, GROUND_Y);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#d4fff5'; ctx.lineWidth = 2; spikePath(o); ctx.stroke();
+    ctx.strokeStyle = '#d4fff5'; ctx.lineWidth = 1.5; spikePath(o); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.2;   // 中間的稜線
     ctx.beginPath(); ctx.moveTo(cx, t + 2); ctx.lineTo(cx - w * 0.05, GROUND_Y - 1); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,' + pulse + ')';     // 尖端一閃一閃
@@ -1508,7 +1509,7 @@ const SPIKE_DRAW = {
     ctx.globalAlpha = 0.45 * pulse; ctx.strokeStyle = '#ff3c0a'; ctx.lineWidth = 4.5; crack(); ctx.stroke();
     ctx.globalAlpha = pulse;        ctx.strokeStyle = '#ffa23a'; ctx.lineWidth = 1.6; crack(); ctx.stroke();
     ctx.globalAlpha = 1;
-    spikePath(o); ctx.strokeStyle = '#ff5a1e'; ctx.lineWidth = 2; ctx.stroke();   // 外框帶一點橘紅光
+    spikePath(o); ctx.strokeStyle = '#ff6a24'; ctx.lineWidth = 3; ctx.stroke();   // 外框帶一點橘紅光
     ctx.fillStyle = 'rgba(255,190,90,' + pulse + ')';       // 刺尖發亮
     ctx.beginPath(); ctx.moveTo(cx, t);
     ctx.lineTo(cx - w * 0.07, t + h * 0.14); ctx.lineTo(cx + w * 0.07, t + h * 0.14);
@@ -1604,7 +1605,7 @@ function draw() {
   const wCactus = decoWeight('cactus');
   if (wCactus > 0.01) {
     ctx.globalAlpha = wCactus;
-    ctx.fillStyle = P.ridge[2];
+    ctx.fillStyle = '#93a77c';   // 仙人掌改成灰綠色（原本跟山同色）
     cacti.forEach(c => {
       const x = ((c.x - distance * 0.45) % CACTUS_SPAN + CACTUS_SPAN) % CACTUS_SPAN - 60;
       const s = c.s, y = GROUND_Y;
