@@ -55,11 +55,17 @@
     animation:pulse 1.8s ease-in-out infinite;
   }
   @keyframes pulse { 0%,100%{opacity:.5} 50%{opacity:1} }
-  .big { font-size:clamp(46px,10vmin,84px); font-weight:800; line-height:1; }
-  .label { font-size:11px; letter-spacing:.28em; opacity:.6; }
-  .row { display:flex; gap:36px; align-items:flex-end; }
-  .stat { font-size:22px; font-weight:600; }
-  .newbest { color:#ffd166; font-size:13px; letter-spacing:.2em; font-weight:600; }
+  /* 暫停畫面裡的「回大廳」次要按鈕（跟大廳、結束畫面的次要按鈕同一個樣子） */
+  .ghostBtn {
+    margin-top:6px; display:inline-flex; align-items:center; justify-content:center; gap:10px;
+    min-width:200px; min-height:56px; padding:0 28px; border-radius:999px;
+    border:2px solid rgba(255,255,255,.55); background:rgba(10,8,16,.45); color:#fff;
+    font-family:inherit; font-size:20px; font-weight:800; letter-spacing:.12em; cursor:pointer;
+    touch-action:none;
+  }
+  .ghostBtn:hover { background:rgba(10,8,16,.6); }
+  .ghostBtn:active { transform:translateY(3px); }      /* 按下去沉一下 */
+  .ghostBtn svg { width:20px; height:20px; flex:none; }
   /* 畫面角落的圓形小按鈕：聲音（左上）、語言（左上第二顆）、暫停（右上，只有遊戲中出現） */
   #muteBtn, #langBtn, #pauseBtn {
     position:absolute; left:12px; top:12px; z-index:5; width:40px; height:40px;
@@ -72,14 +78,17 @@
   #pauseBtn.hide { display:none; }
   #muteBtn:hover, #langBtn:hover, #pauseBtn:hover { background:rgba(10,8,16,.55); }
 
-  /* 窄螢幕（手機直拿）：遊戲畫面很矮，開始／暫停畫面的字縮小一點，
+  /* 窄螢幕（手機直拿）：遊戲畫面很矮，暫停畫面的字縮小一點，
      上方留出左上角按鈕的高度，標題才不會被按鈕蓋住。桌機和手機橫拿不受影響 */
   @media (max-width: 560px) {
-    #startScreen, #pauseScreen { justify-content:flex-start; padding:56px 12px 6px; gap:6px; }
-    #startScreen .title, #pauseScreen .title { font-size:24px; line-height:1; }
-    #startScreen .sub, #pauseScreen .sub { font-size:10.5px; line-height:1.55; letter-spacing:.08em; }
-    #startScreen .hint, #pauseScreen .hint { margin-top:2px; font-size:11px; padding:5px 12px; }
+    #pauseScreen { justify-content:flex-start; padding:50px 12px 6px; gap:5px; }
+    #pauseScreen .title { font-size:22px; line-height:1; }
+    #pauseScreen .sub { font-size:10.5px; line-height:1.4; letter-spacing:.08em; }
+    #pauseScreen .hint { margin-top:0; font-size:11px; padding:4px 12px; }
+    #pauseScreen .ghostBtn { margin-top:0; min-width:150px; min-height:44px; font-size:15px; padding:0 18px; }
   }
+  /* 大廳、結束畫面是畫在畫布上的；滑鼠移到按鈕上時游標變成手指 */
+  canvas.clickable { cursor:pointer; }
 </style>
 </head>
 <body>
@@ -87,25 +96,7 @@
   <div id="wrap">
     <canvas id="game"></canvas>
 
-    <!-- 開始畫面 -->
-    <div class="screen" id="startScreen">
-      <div class="title">ONE JUMP</div>
-      <div class="sub" id="howto">↑ 跳躍，按住跳更高<br>↓ 在空中急降，從飛鳥下面鑽過去</div>
-      <div class="hint" id="startHint">按空白鍵開始</div>
-    </div>
-
-    <!-- 結束畫面 -->
-    <div class="screen hide" id="overScreen">
-      <div class="label" id="lblScore">分數</div>
-      <div class="big" id="finalScore">0</div>
-      <div class="newbest" id="newBest" style="visibility:hidden">新紀錄！</div>
-      <div class="row">
-        <div><div class="label" id="lblBest">最高分</div><div class="stat" id="bestScore">0</div></div>
-        <div><div class="label" id="lblPassed">跳過障礙</div><div class="stat" id="passed">0</div></div>
-        <div><div class="label" id="lblReached">抵達場景</div><div class="stat" id="reached"></div></div>
-      </div>
-      <div class="hint" id="overHint">按空白鍵再來一次</div>
-    </div>
+    <!-- 大廳（開始畫面）和結束畫面都直接畫在畫布上，見程式裡的 drawLobby()、drawOverUI() -->
 
     <button id="muteBtn" aria-label="開關聲音" title="開關聲音（M）">🔊</button>
     <button id="langBtn" aria-label="切換語言" title="切換語言">EN</button>
@@ -115,6 +106,11 @@
       <div class="title" id="pausedTitle">暫停</div>
       <div class="sub" id="pauseSub"></div>
       <div class="hint" id="pauseHint"></div>
+      <!-- 放棄這局、回大廳（這局不算紀錄、不算局數） -->
+      <button class="ghostBtn" id="pauseLobbyBtn">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 9 L10 0 L20 9 Z M3.5 8 H16.5 V18 H12 V12 H8 V18 H3.5 Z" fill="#fff"/></svg>
+        <span id="pauseLobbyTxt">回大廳</span>
+      </button>
     </div>
 
     <button id="pauseBtn" class="hide" aria-label="暫停" title="暫停">❚❚</button>
@@ -346,16 +342,73 @@ const BIRDS = {
   },
 };
 
+/* ------------------------------------------------------------
+   角色（大廳裡收集）：只換外觀，碰撞範圍大家都一樣（42×44），配件不算碰撞。
+   body 是身體顏色（急降殘影、死掉的碎片也用這個顏色）；
+   extra 是配件代號，畫法在 drawCharRaw()；
+   unlock 是解鎖條件，type 有這幾種：
+     'none'   一開始就有
+     'runs'   累計玩 value 局（死掉才算一局；暫停後回大廳放棄的那局不算）
+     'score'  單局跑到 value 分（看最高分）
+     'scene'  到達第 value 個場景（0 草原、1 海邊、2 沙漠、3 黃昏、4 雪山、5 夜晚、6 火山，就是上面 SCENES 的順序）
+     'passed' 所有局加起來，累計跳過 value 個障礙
+   想調解鎖難度只要改 value。已經解鎖的角色不會因為之後改數字被收回。
+   ------------------------------------------------------------ */
+const CHARACTERS = [
+  { id:'mochi',    name:{ zh:'小白',   en:'Mochi' },    body:'#ffe9d6', extra:'',         unlock:{ type:'none',   value:0 } },
+  { id:'kitty',    name:{ zh:'小橘貓', en:'Kitty' },    body:'#ffa860', extra:'cat',      unlock:{ type:'runs',   value:3 } },
+  { id:'frog',     name:{ zh:'青蛙',   en:'Froggy' },   body:'#8fd16e', extra:'frog',     unlock:{ type:'score',  value:1000 } },
+  { id:'sailor',   name:{ zh:'水手',   en:'Sailor' },   body:'#f4f6fb', extra:'sailor',   unlock:{ type:'scene',  value:1 } },   // 海邊
+  { id:'explorer', name:{ zh:'探險家', en:'Explorer' }, body:'#e3c690', extra:'explorer', unlock:{ type:'scene',  value:2 } },   // 沙漠
+  { id:'penguin',  name:{ zh:'企鵝',   en:'Penguin' },  body:'#34405a', extra:'penguin',  unlock:{ type:'scene',  value:4 } },   // 雪山
+  { id:'imp',      name:{ zh:'小惡魔', en:'Imp' },      body:'#ec6a50', extra:'imp',      unlock:{ type:'scene',  value:6 } },   // 火山
+  { id:'king',     name:{ zh:'國王',   en:'King' },     body:'#f6c94e', extra:'king',     unlock:{ type:'passed', value:600 } },
+];
+
 // 畫面文字：zh 是中文、en 是英文。兩邊的項目要一一對應，改字只要改這裡
-// （場景名字在上面的 SCENES 裡）
+// （場景名字在上面的 SCENES 裡，角色名字在 CHARACTERS 裡）
+// 有些項目是「函式」：n 是數字（已經加好千分位逗號）、name 是場景或角色名字
 const TEXT = {
   zh: {
-    startKeyboard: '按空白鍵開始',
-    startTouch:    '點一下開始',
-    overKeyboard:  '按空白鍵再來一次',
-    overTouch:     '點一下再來一次',
-    howtoKeyboard: '↑ 跳躍，按住跳更高<br>↓ 在空中急降，從飛鳥下面鑽過去<br>M 開關聲音　P 暫停',
-    howtoTouch:    '點一下跳躍，按住跳更高<br>往下滑在空中急降，從飛鳥下面鑽過去<br>點右上角 ❚❚ 可以暫停',
+    // ---- 大廳 ----
+    lobbyBest:     '最高分',
+    chars:         '角色',
+    scenes:        '場景',
+    start:         '開始',
+    lobbyHowtoKeyboard: '空白鍵／點一下跳，按住跳更高，空中按 ↓ 急降',
+    lobbyHowtoTouch:    '點一下跳，按住跳更高，空中往下滑急降',
+    farthest:      name => '最遠：' + name,
+    unlockCond:    '解鎖條件：',
+    progress:      '進度',
+    bestGoal:      '最高分 / 目標',
+    nextGoal:      '下一個目標',
+    allDone:       '角色全部收集完了，太強了！',
+    sceneLocked:   n => '跑到 ' + n + ' 分解鎖這個場景',
+    sceneReached:  n => n === '0' ? '起點，每一局都從這裡出發' : '已到過（' + n + ' 分抵達）',
+    nameSep:       '、',
+    colon:         '：',
+    // 解鎖條件（完整說明）
+    condNone:      '一開始就有',
+    condRuns:      n => '累計玩 ' + n + ' 局',
+    condScore:     n => '單局跑到 ' + n + ' 分',
+    condScene:     (name, n) => '到達' + name + '（' + n + ' 分）',
+    condPassed:    n => '累計跳過 ' + n + ' 個障礙',
+    // 解鎖條件（角色格裡的短字）
+    shortRuns:     n => '玩 ' + n + ' 局',
+    shortScore:    n => n + ' 分',
+    shortScene:    name => '到' + name,
+    shortPassed:   n => '跳過 ' + n,
+    // 「下一個目標」裡累積型的進度
+    goalRuns:      (a, n) => '玩 ' + a + '/' + n + ' 局',
+    goalPassed:    (a, n) => '跳過障礙 ' + a + '/' + n,
+    // ---- 結束畫面 ----
+    again:         '再來一次',
+    toLobby:       '回大廳',
+    overHintKeyboard: '點一下／空白鍵 再來一次　·　Esc 回大廳',
+    overHintTouch:    '點一下畫面 再來一次',
+    unlockedNew:   names => '解鎖新角色：' + names + '！',
+    newScene:      '新場景！',          // 第一次到某個場景時，場景名下面的小字
+    pauseLobbyTitle: '放棄這局，回到大廳（不算紀錄）',
     score:         '分數',
     best:          '最高分',
     passed:        '跳過障礙',
@@ -375,12 +428,40 @@ const TEXT = {
     rotateHint:    '把手機轉橫玩起來更大 ↻',   // 手機直拿時，遊戲畫面下方的小提示
   },
   en: {
-    startKeyboard: 'Press Space to start',
-    startTouch:    'Tap to start',
-    overKeyboard:  'Press Space to try again',
-    overTouch:     'Tap to try again',
-    howtoKeyboard: '↑ Jump — hold to jump higher<br>↓ Dive in mid-air to slip under birds<br>M Sound on / off · P Pause',
-    howtoTouch:    'Tap to jump — hold to jump higher<br>Swipe down in mid-air to slip under birds<br>Tap ❚❚ (top right) to pause',
+    lobbyBest:     'BEST',
+    chars:         'CHARACTERS',
+    scenes:        'SCENES',
+    start:         'START',
+    lobbyHowtoKeyboard: 'Space / click to jump · hold to go higher · ↓ in mid-air to dive',
+    lobbyHowtoTouch:    'Tap to jump · hold to go higher · swipe down in mid-air to dive',
+    farthest:      name => 'Farthest: ' + name,
+    unlockCond:    'To unlock: ',
+    progress:      'PROGRESS',
+    bestGoal:      'BEST / GOAL',
+    nextGoal:      'NEXT GOAL',
+    allDone:       'You collected every character. Amazing!',
+    sceneLocked:   n => 'Reach ' + n + ' points to unlock this scene',
+    sceneReached:  n => n === '0' ? 'The starting point of every run' : 'Visited (reached at ' + n + ' points)',
+    nameSep:       ', ',
+    colon:         ': ',
+    condNone:      'Yours from the start',
+    condRuns:      n => 'Play ' + n + ' runs',
+    condScore:     n => 'Score ' + n + ' in one run',
+    condScene:     (name, n) => 'Reach ' + name + ' (' + n + ' pts)',
+    condPassed:    n => 'Clear ' + n + ' obstacles in total',
+    shortRuns:     n => n + ' runs',
+    shortScore:    n => n + ' pts',
+    shortScene:    name => name,
+    shortPassed:   n => 'Clear ' + n,
+    goalRuns:      (a, n) => 'runs ' + a + '/' + n,
+    goalPassed:    (a, n) => 'cleared ' + a + '/' + n,
+    again:         'AGAIN',
+    toLobby:       'LOBBY',
+    overHintKeyboard: 'Click / Space to try again  ·  Esc for lobby',
+    overHintTouch:    'Tap anywhere to try again',
+    unlockedNew:   names => 'New character: ' + names + '!',
+    newScene:      'NEW SCENE!',
+    pauseLobbyTitle: 'Quit this run and go to the lobby (not recorded)',
     score:         'SCORE',
     best:          'BEST',
     passed:        'CLEARED',
@@ -519,6 +600,13 @@ const sfx = {
     tone('square', 520, 90, 0.55, 0.1);
     tone('triangle', 260, 50, 0.6, 0.2);
     noise(0.45, 0.45, 1600, 120);
+  },
+  click()    { tone('triangle', 660, 520, 0.06, 0.12); },          // 按大廳、結束畫面的按鈕／格子
+  unlock(delay = 0) {                                               // 解鎖新角色：開心的上行短音
+    [72, 76, 79, 84].forEach((n, i) => {
+      tone('triangle', midiHz(n), midiHz(n), 0.22, 0.13, delay + i * 0.08);
+      tone('square', midiHz(n), midiHz(n), 0.12, 0.025, delay + i * 0.08);
+    });
   },
 };
 
@@ -712,9 +800,83 @@ let speed, distance, elapsed, obstacles, particles, score, passed, shake;
 let holding = false, holdTime = 0, lastGroundTime = 0, lastPressTime = -99, overAt = 0;
 let sceneIdx = 0, bannerT = 0, bannerText = () => '', speedCap = 0, blendT = 0, diving = false;
 let paused = false, countdown = 0;   // 暫停中？繼續前的倒數還剩幾秒？
+let isNewBest = false;               // 這局是不是新紀錄（結束畫面顯示）
+let pressedBtn = null;               // 大廳／結束畫面上正被按住的按鈕（'start' 或 'lobby'），放開才算數
+let uiT = 0;                         // 大廳動畫用的時間（角色小跳、眨眼）
 
 let best = 0;
 try { best = parseInt(localStorage.getItem('onejump_best') || '0', 10) || 0; } catch (e) {}
+if (best < 0) best = 0;
+
+// ---------- 收集進度存檔（localStorage 的 onejump_profile）----------
+// 裡面記：累計局數、累計跳過障礙、最遠到過第幾個場景、目前選的角色、已解鎖／看過的角色。
+// 讀到壞掉或缺欄位的資料就用預設值補；存不了（沙盒）也照玩，只是關掉頁面就不記得。
+const PROFILE_KEY = 'onejump_profile';
+const LAST_SCENE = SCENES.length - 1;                     // 最後一個場景的編號（火山 = 6）
+const charById = id => CHARACTERS.find(k => k.id === id);
+const CHAR_DEFAULT = CHARACTERS[0].id;                    // 預設角色（小白）
+let runSceneMax = 0;        // 這一局最遠到第幾個場景（死掉時才寫進存檔；放棄的那局不算）
+let bannerNew = false;      // 場景橫幅下面要不要加「新場景！」
+let lastUnlocked = [];      // 這一局結束時新解鎖的角色 id（結束畫面顯示用）
+
+function loadProfile() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch (e) { raw = null; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = {};
+  const int = (v, min, max) => {                          // 不是正常數字就當 0，再限制在範圍內
+    v = Math.floor(Number(v));
+    if (!isFinite(v)) v = 0;
+    return Math.max(min, Math.min(max, v));
+  };
+  const ids = a => Array.isArray(a) ? a.filter((id, i) => charById(id) && a.indexOf(id) === i) : [];
+  const fromBest = Math.min(LAST_SCENE, Math.floor(best / CFG.sceneLength));   // 舊玩家：用最高分換算到過的場景
+  const sm = Math.floor(Number(raw.sceneMax));
+  const p = {
+    v: 1,
+    runs:        int(raw.runs, 0, 1e9),
+    passedTotal: int(raw.passedTotal, 0, 1e9),
+    // 存的場景編號不合理（不是 0～6）就不採用，只用最高分換算
+    sceneMax:    Math.max(fromBest, sm >= 0 && sm <= LAST_SCENE ? sm : 0),
+    char:        typeof raw.char === 'string' ? raw.char : CHAR_DEFAULT,
+    unlocked:    ids(raw.unlocked),
+    seen:        ids(raw.seen),
+    seenScene:   0,
+  };
+  p.seenScene = raw.seenScene === undefined ? p.sceneMax : Math.min(p.sceneMax, int(raw.seenScene, 0, LAST_SCENE));
+  CHARACTERS.forEach(k => {                               // 「一開始就有」的角色一定在
+    if (k.unlock.type === 'none' && !p.unlocked.includes(k.id)) p.unlocked.push(k.id);
+    if (k.unlock.type === 'none' && !p.seen.includes(k.id)) p.seen.push(k.id);
+  });
+  if (!p.unlocked.includes(p.char)) p.char = CHAR_DEFAULT; // 選的角色沒解鎖（被改過）就退回小白
+  return p;
+}
+function saveProfile() {
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) {}
+}
+// 這個角色的條件達成了沒
+function unlockMet(k) {
+  const u = k.unlock, v = Number(u.value) || 0;
+  if (u.type === 'none')   return true;
+  if (u.type === 'runs')   return profile.runs >= v;
+  if (u.type === 'score')  return best >= v;
+  if (u.type === 'scene')  return profile.sceneMax >= v;
+  if (u.type === 'passed') return profile.passedTotal >= v;
+  return false;
+}
+// 檢查有沒有新解鎖的角色，回傳這次新解鎖的 id（解鎖後永久保留）
+function checkUnlocks() {
+  const fresh = [];
+  CHARACTERS.forEach(k => {
+    if (!profile.unlocked.includes(k.id) && unlockMet(k)) { profile.unlocked.push(k.id); fresh.push(k.id); }
+  });
+  return fresh;
+}
+const profile = loadProfile();
+// 舊玩家第一次打開新版：用最高分補發該有的角色（顯示 NEW，但不跳解鎖提示）
+if (checkUnlocks().length) saveProfile();
+let sel = profile.char;     // 大廳裡正在看的角色（點到沒解鎖的也會顯示在展示框，但不會換上去）
+let selScene = -1;          // 大廳裡點到的場景格（-1 = 沒點）
+const curChar = () => charById(profile.char) || CHARACTERS[0];   // 遊戲中用的角色
 
 function reset() {
   speed = CFG.startSpeed;
@@ -724,6 +886,7 @@ function reset() {
   holdTime = 0; lastGroundTime = 0; lastPressTime = -99; diving = false;
   sceneIdx = 0; speedCap = CFG.baseCap; blendT = 0;
   bannerT = 2.0; bannerText = () => sceneName(SCENES[0]);
+  runSceneMax = 0; bannerNew = false;
   buildPalette(SCENES[0], SCENES[0], 0);
   spawnAt(W + 340);
 }
@@ -853,7 +1016,11 @@ function burst(x, y, n, color, power) {
 }
 
 // ---------- 輸入：一顆按鍵就夠了 ----------
-function startRun() { reset(); paused = false; countdown = 0; state = STATE.PLAY; ui(); musicStart(); }
+function startRun() {
+  reset(); paused = false; countdown = 0; state = STATE.PLAY;
+  pressedBtn = null; lastUnlocked = [];
+  ui(); musicStart();
+}
 function press() {
   audioInit();
   if (state === STATE.READY) { startRun(); return; }
@@ -904,18 +1071,36 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') release();
 });
+// 大廳、結束畫面才用到的鍵：Enter 開始／再來一次；大廳裡 ← → 換角色
+addEventListener('keydown', e => {
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && state !== STATE.PLAY) {
+    e.preventDefault();
+    if (!e.repeat) press();
+  }
+  if (state === STATE.READY && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    e.preventDefault();
+    cycleChar(e.code === 'ArrowRight' ? 1 : -1);
+  }
+});
 // 觸控：點一下跳，往下滑急降
 let swipeY = null;
-function onDown(e) { e.preventDefault(); swipeY = e.clientY; press(); }
+function onDown(e) {
+  e.preventDefault();
+  // 大廳：只有「開始」鈕會開局，點角色格、場景格、空白處都不會開局
+  if (state === STATE.READY) { audioInit(); lobbyDown(canvasPoint(e)); return; }
+  // 結束畫面：點到「回大廳」鈕就不算「再來一次」
+  if (state === STATE.OVER && overDown(canvasPoint(e))) return;
+  swipeY = e.clientY; press();
+}
 cv.addEventListener('pointerdown', onDown);
 document.querySelectorAll('.screen').forEach(s => s.addEventListener('pointerdown', onDown));
 addEventListener('pointermove', e => {
   if (swipeY !== null && e.clientY - swipeY > 30) { swipeY = null; dive(); }
 });
-addEventListener('pointerup', () => { swipeY = null; release(); });
+addEventListener('pointerup', e => { swipeY = null; release(); uiUp(e); });
 // 瀏覽器中途把觸控拿走（例如判定成捲動、來電、系統手勢）時會送 pointercancel，
 // 之後就不會再有 pointerup，所以這裡也要當作「放開」，免得角色卡在按住狀態
-addEventListener('pointercancel', () => { swipeY = null; release(); });
+addEventListener('pointercancel', () => { swipeY = null; release(); pressedBtn = null; });
 
 // ---------- 暫停：P / Esc / 右上角按鈕；切分頁或視窗失焦也會自動暫停 ----------
 // paused 為 true：遊戲完全停住，顯示暫停畫面。
@@ -938,6 +1123,11 @@ function resumeGame() {
 function togglePause() { if (paused) resumeGame(); else pauseGame(); }
 
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && state === STATE.OVER) {   // 結束畫面：Esc 回大廳（跟點按鈕一樣，死後 0.6 秒才收，免得想暫停時剛好撞死就跳回大廳）
+    e.preventDefault();
+    if (!e.repeat && performance.now() - overAt > 600) goLobby();
+    return;
+  }
   if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!e.repeat) togglePause(); }
 });
 document.addEventListener('visibilitychange', () => {
@@ -948,6 +1138,7 @@ addEventListener('blur', pauseGame);
 
 // ---------- update：每一格的運算 ----------
 function update(dt) {
+  uiT += dt;                                    // 大廳角色的小跳、眨眼用
   // 暫停中：什麼都不動（連背景也停住，畫面整個定格）
   if (paused) return;
   // 繼續後的倒數：只扣倒數時間，遊戲本身還是定格；倒數完才接上音樂、開跑
@@ -972,7 +1163,16 @@ function update(dt) {
     if (e.y < 20) { e.y = GROUND_Y + 5; e.x = Math.random() * (W + 100); }
     if (e.x < -5) e.x = W + 5;
   });
-  if (state !== STATE.PLAY) { bannerT = Math.max(0, bannerT - dt); return; }
+  if (state !== STATE.PLAY) {
+    bannerT = Math.max(0, bannerT - dt);
+    // 結束畫面：死掉的抖動慢慢停下來、碎片繼續落下淡出（不然背景會一直抖、碎片卡在半空）
+    if (state === STATE.OVER) {
+      shake = Math.max(0, shake - dt * 3.5);
+      particles.forEach(p => { p.age += dt; p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; });
+      particles = particles.filter(p => p.age < p.life);
+    }
+    return;
+  }
 
   elapsed += dt;
   distance += speed * dt;
@@ -990,6 +1190,11 @@ function update(dt) {
     bannerText = () => sceneName(scene());      // 只顯示場景名；用函式，遊戲中切語言也會馬上換字
     shake = 0.45;                               // 換場景抖一下，讓你注意到
     sfx.scene();
+    // 收集：第一圈才算（跑完一圈回到草原不算新收集）。第一次到的場景，橫幅下加「新場景！」
+    if (idx <= LAST_SCENE) {
+      bannerNew = idx > profile.sceneMax;
+      runSceneMax = Math.max(runSceneMax, idx);
+    } else bannerNew = false;
   }
   const frac = raw - idx;
   blendT = frac < CFG.blendStart ? 0 : (frac - CFG.blendStart) / (1 - CFG.blendStart);
@@ -1048,16 +1253,40 @@ function gameOver() {
   overAt = performance.now();
   shake = 1;
   bannerT = 0;                                  // 收掉還在淡出的橫幅，免得跟結束畫面的字疊在一起
-  burst(player.x, player.y - player.h / 2, 26, '#ffe9d6', 320);
+  burst(player.x, player.y - player.h / 2, 26, curChar().body, 320);   // 碎片用角色的身體色
   sfx.over();
   musicStop();
-  const isBest = score > best;
-  if (isBest) {
+  isNewBest = score > best;
+  if (isNewBest) {
     best = score;
     try { localStorage.setItem('onejump_best', String(best)); } catch (e) {}
   }
-  document.getElementById('newBest').style.visibility = isBest ? 'visible' : 'hidden';
+  // 收集進度：局數＋1、累計跳過障礙、最遠場景，然後看有沒有解鎖新角色（每局結束存一次）
+  profile.runs++;
+  profile.passedTotal += passed;
+  profile.sceneMax = Math.max(profile.sceneMax, runSceneMax);
+  lastUnlocked = checkUnlocks();
+  saveProfile();
+  if (lastUnlocked.length) sfx.unlock(0.55);    // 等死掉的音效過了再響
   ui();
+}
+
+// 回大廳（從結束畫面，或暫停時放棄這局）
+function goLobby() {
+  reset();
+  state = STATE.READY;
+  paused = false; countdown = 0;
+  bannerT = 0; shake = 0;
+  release(); swipeY = null; pressedBtn = null;
+  lastUnlocked = [];
+  sel = profile.char; selScene = -1;
+  musicStop();
+  ui();
+}
+// 暫停選單的「回大廳」：這局直接放棄，不算紀錄、不算局數、不加障礙數
+function quitToLobby() {
+  if (state !== STATE.PLAY) return;
+  goLobby();
 }
 
 // ---------- draw ----------
@@ -1523,6 +1752,596 @@ function drawSpike(o) {
   ctx.restore();
 }
 
+/* ============================================================
+   大廳、結束畫面、角色的畫法
+   （版面座標照 docs/concept/lobby/大廳設計說明.md，邏輯尺寸 960×540）
+   ============================================================ */
+const UI_FONT = 'Outfit, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
+const INK = '#2b1b4d';                                    // 墨線色：外框、眼睛、按鈕字
+const fmt = n => Math.floor(n).toLocaleString('en-US');   // 數字加千分位逗號：4320 → 4,320
+function hexA(hex, a) {                                   // '#ffe9d6' + 透明度 → rgba(...)
+  const c = toRGB(hex);
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+}
+// 圓角方框（可以指定畫在哪一張畫布上；圓角不會超過寬高的一半）
+function rr(c, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+// 寫字：size 字級、weight 粗細（600／800）、ls 字距
+function txt(s, x, y, size, weight, color, align = 'left', ls = 0) {
+  ctx.font = weight + ' ' + size + 'px ' + UI_FONT;
+  ctx.fillStyle = color; ctx.textAlign = align;
+  ctx.letterSpacing = ls + 'px';
+  ctx.fillText(s, x, y);
+  ctx.letterSpacing = '0px';
+}
+// 字太長就自動縮小（最小 minSize），回傳實際用的字級
+function fitSize(s, maxW, size, weight, minSize = 11, ls = 0) {
+  ctx.letterSpacing = ls + 'px';
+  for (; size > minSize; size -= 0.5) {
+    ctx.font = weight + ' ' + size + 'px ' + UI_FONT;
+    if (ctx.measureText(s).width <= maxW) break;
+  }
+  ctx.letterSpacing = '0px';
+  return size;
+}
+function textW(s, size, weight, ls = 0) {
+  ctx.font = weight + ' ' + size + 'px ' + UI_FONT; ctx.letterSpacing = ls + 'px';
+  const w = ctx.measureText(s).width; ctx.letterSpacing = '0px';
+  return w;
+}
+
+/* ---------- 角色畫法 ----------
+   所有角色共用「圓角方塊 42×44、圓角 10、兩顆眼睛」，再加各自的配件（CHARACTERS 的 extra）。
+   (cx, gy) = 腳底中心；s = 放大倍數；sq = 壓扁拉長（1 = 正常）；blink = 眨眼（0 張開、1 閉上）
+   眼睛：顏色 INK、半徑 3.4，位置在身體寬 60% / 84%、高 36%（面向右）
+   配件畫在身體外面，不超過頭頂 12px，只是裝飾、不算碰撞。 */
+function drawCharRaw(c, id, cx, gy, s, sq = 1, blink = 0) {
+  const ch = charById(id) || CHARACTERS[0];
+  const w = 42 / sq, h = 44 * sq, x = -w / 2, y = -h;
+  c.save(); c.translate(cx, gy); c.scale(s, s);
+  const eyes = (ex1 = .60, ex2 = .84, ey = .36, r = 3.4) => {
+    c.fillStyle = INK; const yy = y + h * ey;
+    [ex1, ex2].forEach(e => { c.beginPath(); c.ellipse(x + w * e, yy, r, r * (1 - blink * .85), 0, 0, Math.PI * 2); c.fill(); });
+  };
+  const body = () => { c.fillStyle = ch.body; rr(c, x, y, w, h, 10); c.fill(); };
+  const clipBody = fn => { c.save(); rr(c, x, y, w, h, 10); c.clip(); fn(); c.restore(); };   // 花紋只畫在身體裡面
+
+  switch (ch.extra) {
+    case 'cat': {                                   // 小橘貓：三角耳＋額頭三條紋＋小鼻子
+      const ear = (a, b, tip) => {
+        c.fillStyle = ch.body; c.beginPath();
+        c.moveTo(x + w * a, y + 6); c.lineTo(x + w * tip, y - 11); c.lineTo(x + w * b, y + 6); c.closePath(); c.fill();
+        c.fillStyle = '#ffc9b5'; c.beginPath();
+        c.moveTo(x + w * (a + .07), y + 4); c.lineTo(x + w * tip, y - 5.5); c.lineTo(x + w * (b - .07), y + 4); c.closePath(); c.fill();
+      };
+      ear(.10, .42, .20); ear(.56, .90, .80);
+      body();
+      clipBody(() => { c.fillStyle = '#e8813a';
+        [.22, .32, .42].forEach((p, i) => { rr(c, x + w * p - 1.5, y - 2, 3, 9 - (i % 2) * 3, 1.5); c.fill(); }); });
+      eyes();
+      c.fillStyle = '#ff8d7a'; c.beginPath(); c.ellipse(x + w * .72, y + h * .50, 2.2, 1.6, 0, 0, Math.PI * 2); c.fill();
+      break;
+    }
+    case 'frog': {                                  // 青蛙：頭頂兩顆眼泡＋淺綠肚子＋微笑
+      body();
+      clipBody(() => { c.fillStyle = '#c4eb9c'; c.beginPath(); c.ellipse(x + w * .62, y + h * 1.02, w * .42, h * .34, 0, 0, Math.PI * 2); c.fill(); });
+      [.50, .84].forEach(e => {
+        c.fillStyle = ch.body; c.beginPath(); c.arc(x + w * e, y + 1, 7.5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x + w * e, y + 1, 5.2, 0, Math.PI * 2); c.fill();
+        c.fillStyle = INK; c.beginPath(); c.ellipse(x + w * e + 1.2, y + 1, 3, 3 * (1 - blink * .85), 0, 0, Math.PI * 2); c.fill();
+      });
+      c.strokeStyle = '#3f7a3a'; c.lineWidth = 1.8; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x + w * .52, y + h * .40); c.quadraticCurveTo(x + w * .76, y + h * .52, x + w * .98, y + h * .38); c.stroke();
+      break;
+    }
+    case 'sailor': {                                // 水手：藍色水手帽（紅毛球）＋藍領
+      body();
+      clipBody(() => {
+        c.fillStyle = '#3f72bd'; c.fillRect(x, y + h - 12, w, 12);
+        c.fillStyle = '#ffffff'; c.fillRect(x, y + h - 8, w, 2);
+      });
+      eyes();
+      c.fillStyle = '#3f72bd'; rr(c, x + w * .08, y - 8, w * .84, 12, 6); c.fill();   // 帽身
+      c.fillStyle = '#2c568f'; rr(c, x + w * .04, y + 1, w * .92, 5, 2.5); c.fill();   // 帽沿
+      c.fillStyle = '#ef5a5a'; c.beginPath(); c.arc(x + w * .5, y - 10, 3.6, 0, Math.PI * 2); c.fill();   // 毛球
+      break;
+    }
+    case 'explorer': {                              // 探險家：寬邊帽
+      body(); eyes();
+      c.fillStyle = '#9a7444'; c.beginPath(); c.ellipse(x + w * .5, y + 2, w * .68, 4.2, 0, 0, Math.PI * 2); c.fill();   // 帽沿
+      c.fillStyle = '#b48a52'; rr(c, x + w * .2, y - 12, w * .6, 14, 6); c.fill();      // 帽頂
+      c.fillStyle = '#5c4226'; c.fillRect(x + w * .2, y - 3, w * .6, 3.5);              // 帽帶
+      break;
+    }
+    case 'penguin': {                               // 企鵝：白肚子＋黃嘴＋小腳
+      body();
+      clipBody(() => { c.fillStyle = '#f4f6fb'; c.beginPath(); c.ellipse(x + w * .66, y + h * .60, w * .36, h * .46, 0, 0, Math.PI * 2); c.fill(); });
+      eyes();
+      c.fillStyle = '#ffc145'; c.beginPath();
+      c.moveTo(x + w * .90, y + h * .45); c.lineTo(x + w + 6, y + h * .51); c.lineTo(x + w * .90, y + h * .58); c.closePath(); c.fill();
+      c.fillStyle = '#ffb02e';
+      [.32, .70].forEach(p => { c.beginPath(); c.ellipse(x + w * p, 0, 5.5, 2.4, 0, 0, Math.PI * 2); c.fill(); });
+      break;
+    }
+    case 'imp': {                                   // 小惡魔：兩隻彎角＋小尖牙
+      const horn = (bx, dir) => { c.fillStyle = '#8f2a3c'; c.beginPath();
+        c.moveTo(x + w * bx - 5, y + 3); c.quadraticCurveTo(x + w * bx - 3 * dir, y - 6, x + w * bx + 6 * dir, y - 11);
+        c.quadraticCurveTo(x + w * bx + 3 * dir, y - 2, x + w * bx + 5, y + 3); c.closePath(); c.fill(); };
+      horn(.24, -1); horn(.74, 1);
+      body();
+      clipBody(() => { c.fillStyle = '#d2523c'; c.fillRect(x, y + h - 7, w, 7); });
+      eyes(.60, .84, .38);
+      c.fillStyle = '#ffffff'; c.beginPath();
+      c.moveTo(x + w * .70, y + h * .56); c.lineTo(x + w * .76, y + h * .56); c.lineTo(x + w * .73, y + h * .66); c.closePath(); c.fill();
+      break;
+    }
+    case 'king': {                                  // 國王：小皇冠（深金框）＋紅披風邊
+      body();
+      clipBody(() => { c.fillStyle = '#c0392b'; c.fillRect(x, y + h - 9, w, 9);
+        c.fillStyle = '#ffffff'; [.15, .45, .75].forEach(p => { c.beginPath(); c.arc(x + w * p, y + h - 4.5, 1.6, 0, Math.PI * 2); c.fill(); }); });
+      eyes();
+      c.fillStyle = '#ffe27a'; c.strokeStyle = '#a8741a'; c.lineWidth = 1.6; c.lineJoin = 'round';
+      c.beginPath();
+      const L = x + w * .2, R = x + w * .8, B = y + 3;
+      c.moveTo(L, B); c.lineTo(L, y - 7); c.lineTo(x + w * .35, y - 2); c.lineTo(x + w * .5, y - 12);
+      c.lineTo(x + w * .65, y - 2); c.lineTo(R, y - 7); c.lineTo(R, B); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#e8505b'; c.beginPath(); c.arc(x + w * .5, y - 1.5, 2.3, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#4aa3df'; [.29, .71].forEach(p => { c.beginPath(); c.arc(x + w * p, y - .5, 1.5, 0, Math.PI * 2); c.fill(); });
+      break;
+    }
+    default:                                        // 小白：原本的主角，沒有配件
+      body(); eyes();
+  }
+  c.restore();
+}
+
+// 沒解鎖的角色：同樣形狀（含耳朵、角、帽子輪廓）整片填灰色，上面一個「?」。
+// 剪影先畫在小畫布上存起來（每種只畫一次），之後直接貼。
+const silCache = {};
+function drawChar(id, cx, gy, s, opt = {}) {
+  if (!opt.locked) { drawCharRaw(ctx, id, cx, gy, s, opt.sq || 1, opt.blink || 0); return; }
+  const color = opt.color || '#4a4558', key = id + '|' + s + '|' + color;
+  const box = Math.ceil(80 * s), R = 2;                    // 小畫布：邏輯 box×box，解析度 2 倍才不糊
+  let can = silCache[key];
+  if (!can) {
+    can = document.createElement('canvas'); can.width = can.height = box * R;
+    const oc = can.getContext('2d');
+    oc.scale(R, R);
+    drawCharRaw(oc, id, box / 2, box * 0.85, s, 1, 0);
+    oc.globalCompositeOperation = 'source-in';
+    oc.fillStyle = color; oc.fillRect(0, 0, box, box);
+    silCache[key] = can;
+  }
+  ctx.drawImage(can, cx - box / 2, gy - box * 0.85, box, box);
+  ctx.textBaseline = 'middle';
+  txt('?', cx, gy - 22 * s + 1, Math.round(24 * s), 800, 'rgba(255,255,255,.75)', 'center');
+  ctx.textBaseline = 'alphabetic';
+}
+
+// ---------- 把一個場景（靜態）縮小畫進框裡：大廳展示框、場景格用 ----------
+// 960×540 的場景依框的高度縮放、置中裁切；c 是要畫在哪張畫布
+function drawScene(c, S, bx, by, bw, bh, dist, opt = {}) {
+  const s = bh / H, tx = (bw / s - W) / 2 + (opt.shift || 0);
+  c.save();
+  rr(c, bx, by, bw, bh, opt.radius || 0); c.clip();
+  c.translate(bx, by); c.scale(s, s); c.translate(tx, 0);
+  const sky = c.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, S.skyTop); sky.addColorStop(1, S.skyBottom);
+  c.fillStyle = sky; c.fillRect(-400, -20, W + 800, H + 40);
+  if (S.stars > .02) {
+    c.fillStyle = '#fff'; c.globalAlpha = S.stars * .8;
+    stars.forEach(t => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, Math.PI * 2); c.fill(); });
+    c.globalAlpha = 1;
+  }
+  const sx = W * .74, sy = GROUND_Y - 108;
+  const g = c.createRadialGradient(sx, sy, 10, sx, sy, 190);
+  g.addColorStop(0, 'rgba(255,225,170,' + S.glow + ')'); g.addColorStop(1, 'rgba(255,210,150,0)');
+  c.fillStyle = g; c.fillRect(sx - 190, sy - 190, 380, 380);
+  c.fillStyle = S.orb; c.beginPath(); c.arc(sx, sy, S.orbR, 0, Math.PI * 2); c.fill();
+  const puffs = [[-54, 4, 20], [-22, -8, 30], [14, -3, 26], [46, 6, 17]];
+  c.globalAlpha = S.cloudA; c.fillStyle = S.cloud;
+  clouds.forEach(cl => { c.beginPath(); puffs.forEach(p => {
+    c.moveTo(cl.x + (p[0] + p[2]) * cl.s, cl.y + p[1] * cl.s);
+    c.arc(cl.x + p[0] * cl.s, cl.y + p[1] * cl.s, p[2] * cl.s, 0, Math.PI * 2); }); c.fill(); });
+  c.globalAlpha = 1;
+  ridges.forEach((r, i) => {
+    const scroll = dist * r.speed, n = r.h.length, sp = r.spacing;
+    const st = Math.floor(scroll / sp), off = scroll - st * sp;
+    c.fillStyle = S.ridge[i]; c.beginPath();
+    c.moveTo(-400 - off, r.y - r.h[((st % n) + n) % n]);
+    let k = 0;
+    for (let xx = -400 - off; xx <= W + 400 + sp; xx += sp, k++) c.lineTo(xx, r.y - r.h[(((st + k) % n) + n) % n]);
+    c.lineTo(W + 400 + sp, H); c.lineTo(-400, H); c.closePath(); c.fill();
+  });
+  if (S.deco === 'sea') {
+    const top = GROUND_Y - 64, sea = c.createLinearGradient(0, top, 0, GROUND_Y);
+    sea.addColorStop(0, '#3fa7d6'); sea.addColorStop(1, '#1d6a98');
+    c.fillStyle = sea; c.fillRect(-400, top, W + 800, 64);
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    for (let row = 0; row < 4; row++) { const yy = top + 9 + row * 14, step = 90 + row * 22;
+      for (let xx = -400 + row * 37; xx < W + 400; xx += step) c.fillRect(xx, yy, 24 + row * 7, 2); }
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(-400, GROUND_Y - 4, W + 800, 3);
+  }
+  if (S.deco === 'cactus') {
+    c.fillStyle = '#93a77c';
+    cacti.forEach(cc => { const xx = cc.x, k = cc.s, yy = GROUND_Y;
+      rr(c, xx - 7 * k, yy - 72 * k, 14 * k, 72 * k, 7 * k); c.fill();
+      rr(c, xx - 22 * k, yy - 50 * k, 10 * k, 26 * k, 5 * k); c.fill();
+      rr(c, xx - 22 * k, yy - 31 * k, 20 * k, 9 * k, 4 * k); c.fill();
+      rr(c, xx + 12 * k, yy - 60 * k, 10 * k, 28 * k, 5 * k); c.fill();
+      rr(c, xx + 2 * k, yy - 40 * k, 20 * k, 9 * k, 4 * k); c.fill(); });
+  }
+  c.fillStyle = S.ground; c.fillRect(-400, GROUND_Y, W + 800, H - GROUND_Y);
+  c.fillStyle = S.line; c.fillRect(-400, GROUND_Y - 2, W + 800, 2);
+  c.globalAlpha = .18;
+  for (let xx = -400; xx < W + 400; xx += 46) c.fillRect(xx, GROUND_Y + 26, 22, 3);
+  for (let xx = -380; xx < W + 400; xx += 70) c.fillRect(xx, GROUND_Y + 54, 34, 2);
+  c.globalAlpha = 1;
+  if (S.deco === 'snow') {
+    c.fillStyle = '#fff'; c.globalAlpha = .85;
+    flakes.forEach(f => { c.beginPath(); c.arc(f.x, f.y, f.r, 0, Math.PI * 2); c.fill(); });
+    c.globalAlpha = 1;
+  }
+  if (S.deco === 'lava') {
+    c.fillStyle = '#ff5a1e';
+    for (let i = 0; i < 4; i++) { c.globalAlpha = .08; c.fillRect(-400, GROUND_Y - 8 - i * 9, W + 800, 8 + i * 9); }
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    [[.35, '#ff4a12', 5], [.95, '#ffb347', 1.6]].forEach(([a, col, lw]) => {
+      c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+      lavaCracks.concat([[800, 120, 4]]).forEach(k => {
+        const seg = k[1] / k[2]; c.moveTo(k[0], GROUND_Y + 16);
+        for (let j = 1; j <= k[2]; j++) c.lineTo(k[0] + seg * j, GROUND_Y + 16 + (j % 2 ? 9 : -2) + (j === k[2] ? 14 : 0));
+      });
+      c.stroke();
+    });
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+// 場景格的縮圖：每個場景只畫一次存起來
+const thumbCache = [];
+function sceneThumb(i, w, h) {
+  if (!thumbCache[i]) {
+    const R = 2, can = document.createElement('canvas');
+    can.width = w * R; can.height = h * R;
+    const c = can.getContext('2d'); c.scale(R, R);
+    drawScene(c, SCENES[i], 0, 0, w, h, 1500 + i * 300, { radius: 9 });
+    thumbCache[i] = can;
+  }
+  return thumbCache[i];
+}
+
+// ---------- 介面小元件 ----------
+function newTag(x, y) {                               // NEW 小標籤（中心點 x,y），輕輕上下浮動
+  y += Math.sin(uiT * 3) * 1.2;
+  ctx.fillStyle = '#ff7a59'; rr(ctx, x - 19, y - 9, 38, 18, 9); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+  txt('NEW', x, y + 4.5, 11, 800, '#fff', 'center', .5);
+}
+function lockIcon(x, y) {                             // 小鎖頭
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(x, y - 3, 3.6, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; rr(ctx, x - 5.5, y - 3, 11, 8.5, 2); ctx.fill();
+}
+function bigBtn(b, label, icon, pressed) {           // 主要按鈕（開始、再來一次）：暖橘膠囊、底下有厚度，按下去沉 4px
+  const { x, y, w, h } = b, d = pressed ? 4 : 0;
+  ctx.fillStyle = '#b9602a'; rr(ctx, x, y + 6, w, h - 6, (h - 6) / 2); ctx.fill();            // 厚度
+  ctx.fillStyle = '#ffb35c'; rr(ctx, x, y + d, w, h - 6, (h - 6) / 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(ctx, x + 14, y + d + 6, w - 28, 12, 6); ctx.fill();   // 上緣亮光
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; rr(ctx, x, y + d, w, h - 6, (h - 6) / 2); ctx.stroke();
+  const cy = y + d + (h - 6) / 2;
+  const size = fitSize(label, w - 90, 30, 800, 18, 4);
+  const tw = textW(label, size, 800, 4);
+  const sx = x + (w - tw - 34) / 2;
+  ctx.fillStyle = INK;
+  if (icon === 'play') { ctx.beginPath(); ctx.moveTo(sx + 2, cy - 11); ctx.lineTo(sx + 22, cy); ctx.lineTo(sx + 2, cy + 11); ctx.closePath(); ctx.fill(); }
+  if (icon === 'again') {
+    ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(sx + 11, cy, 10, -2.6, 2.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - 1, cy - 12); ctx.lineTo(sx + 2.5, cy - 4.5); ctx.lineTo(sx + 9, cy - 9); ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+  txt(label, sx + 34, cy + size * 0.37, size, 800, INK, 'left', 4);
+}
+function ghostBtn(b, label, pressed) {               // 次要按鈕（回大廳）：半透明深底＋白框＋小房子
+  const { x, w, h } = b, y = b.y + (pressed ? 3 : 0);
+  ctx.fillStyle = pressed ? 'rgba(10,8,16,.65)' : 'rgba(10,8,16,.45)'; rr(ctx, x, y, w, h, h / 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
+  const cy = y + h / 2;
+  const tw = textW(label, 22, 800, 3);
+  const sx = x + (w - tw - 30) / 2;
+  ctx.fillStyle = '#fff'; ctx.beginPath();
+  ctx.moveTo(sx, cy - 1); ctx.lineTo(sx + 10, cy - 10); ctx.lineTo(sx + 20, cy - 1); ctx.closePath(); ctx.fill();
+  ctx.fillRect(sx + 3.5, cy - 2, 13, 10);
+  ctx.fillStyle = INK; ctx.fillRect(sx + 8, cy + 2, 4, 6);
+  txt(label, sx + 30, cy + 8, 22, 800, '#fff', 'left', 3);
+}
+
+// ---------- 角色名字、解鎖條件的文字 ----------
+const charName = k => k.name[lang];
+const isGrind = k => k.unlock.type === 'runs' || k.unlock.type === 'passed';   // 靠累積的（玩久就有）
+function condLong(k) {                                // 完整的解鎖條件
+  const t = T(), v = Number(k.unlock.value) || 0;
+  switch (k.unlock.type) {
+    case 'runs':   return t.condRuns(fmt(v));
+    case 'score':  return t.condScore(fmt(v));
+    case 'scene':  return t.condScene(sceneName(SCENES[Math.min(v, LAST_SCENE)]), fmt(v * CFG.sceneLength));
+    case 'passed': return t.condPassed(fmt(v));
+    default:       return t.condNone;
+  }
+}
+function condShort(k) {                               // 角色格裡的短字
+  const t = T(), v = Number(k.unlock.value) || 0;
+  switch (k.unlock.type) {
+    case 'runs':   return t.shortRuns(fmt(v));
+    case 'score':  return t.shortScore(fmt(v));
+    case 'scene':  return t.shortScene(sceneName(SCENES[Math.min(v, LAST_SCENE)]));
+    case 'passed': return t.shortPassed(fmt(v));
+    default:       return '';
+  }
+}
+// 解鎖進度 [目前, 目標, 標籤]；沒有進度可顯示就回傳 null
+function unlockProgress(k) {
+  const t = T(), v = Number(k.unlock.value) || 0;
+  switch (k.unlock.type) {
+    case 'runs':   return [profile.runs, v, t.progress];
+    case 'score':  return [best, v, t.bestGoal];
+    case 'scene':  return [best, v * CFG.sceneLength, t.bestGoal];
+    case 'passed': return [profile.passedTotal, v, t.progress];
+    default:       return null;
+  }
+}
+// 「下一個目標」：一個靠技術的（分數／場景）＋一個靠累積的（局數／障礙數），兩條路都看得到
+function nextGoalText() {
+  const t = T();
+  const locked = CHARACTERS.filter(k => !profile.unlocked.includes(k.id));
+  if (!locked.length) return t.allDone;
+  const picks = [locked.find(k => !isGrind(k)), locked.find(isGrind)].filter(Boolean)
+    .sort((a, b) => CHARACTERS.indexOf(a) - CHARACTERS.indexOf(b));
+  return picks.map(k => {
+    let goal = condLong(k);
+    if (k.unlock.type === 'runs')   goal = t.goalRuns(fmt(profile.runs), fmt(k.unlock.value));
+    if (k.unlock.type === 'passed') goal = t.goalPassed(fmt(profile.passedTotal), fmt(k.unlock.value));
+    return charName(k) + t.colon + goal;
+  }).join('　·　');
+}
+
+// ---------- 大廳版面（邏輯座標） ----------
+const LOBBY = {
+  show:  { x: 24,  y: 96,  w: 408, h: 300 },                        // 左邊角色展示框
+  start: { x: 98,  y: 414, w: 260, h: 76 },                         // 開始鈕
+  grid:  { x: 456, y: 120, cw: 108, ch: 96, gx: 16, gy: 12 },       // 角色格 4×2
+  scene: { x: 457, y: 366, cw: 64, ch: 48, gx: 5 },                 // 場景格 7 格
+  info:  { x: 456, y: 452, w: 480, h: 40 },                         // 說明列（下一個目標）
+};
+const OVER_BTN = {
+  again: { x: W / 2 - 250, y: 334, w: 270, h: 76 },                 // 再來一次（主要）
+  lobby: { x: W / 2 + 40,  y: 338, w: 210, h: 62 },                 // 回大廳（次要）
+};
+const charCell = i => ({ x: LOBBY.grid.x + (i % 4) * (LOBBY.grid.cw + LOBBY.grid.gx),
+                         y: LOBBY.grid.y + Math.floor(i / 4) * (LOBBY.grid.ch + LOBBY.grid.gy),
+                         w: LOBBY.grid.cw, h: LOBBY.grid.ch });
+const sceneCell = i => ({ x: LOBBY.scene.x + i * (LOBBY.scene.cw + LOBBY.scene.gx), y: LOBBY.scene.y,
+                          w: LOBBY.scene.cw, h: LOBBY.scene.ch });
+const inRect = (p, r) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+function drawLobby() {
+  const t = T(), S = LOBBY.show;
+  // 背景：遊戲場景（草原）上蓋一層深色
+  const bg = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 620);
+  bg.addColorStop(0, 'rgba(12,8,20,.74)'); bg.addColorStop(1, 'rgba(12,8,20,.92)');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // 上方：標題、最高分（聲音、語言鈕是網頁按鈕，疊在左上角）
+  ctx.save(); ctx.shadowColor = 'rgba(255,160,90,.55)'; ctx.shadowBlur = 28;
+  txt('ONE JUMP', W / 2 + 3, 56, 40, 800, '#fff', 'center', 6); ctx.restore();
+  txt(t.lobbyBest, W - 24, 30, 13, 600, 'rgba(255,255,255,.6)', 'right', 3);
+  txt(fmt(best), W - 24, 62, 30, 800, '#ffd166', 'right');
+
+  // 左：角色展示框（背景＝到過最遠的場景）
+  const far = SCENES[profile.sceneMax];
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(ctx, S.x, S.y + 6, S.w, S.h, 18); ctx.fill();
+  drawScene(ctx, far, S.x, S.y, S.w, S.h, 2400, { radius: 18, shift: -60 });
+  ctx.strokeStyle = INK; ctx.lineWidth = 4; rr(ctx, S.x, S.y, S.w, S.h, 18); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1.5; rr(ctx, S.x + 3, S.y + 3, S.w - 6, S.h - 6, 15); ctx.stroke();
+  const farTxt = t.farthest(sceneName(far));
+  const farW = Math.max(132, textW(farTxt, 14, 600, 1) + 28);
+  ctx.fillStyle = 'rgba(20,14,30,.55)'; rr(ctx, S.x + 14, S.y + 14, farW, 28, 14); ctx.fill();
+  txt(farTxt, S.x + 14 + farW / 2, S.y + 33, 14, 600, '#fff', 'center', 1);
+
+  const gy = S.y + S.h * (GROUND_Y / H);      // 展示框裡的地平線
+  const ch = charById(sel) || CHARACTERS[0];
+  const locked = !profile.unlocked.includes(ch.id);
+  const cx = S.x + S.w * .42;
+  const nameY = S.y + S.h - 22;
+  if (locked) {
+    ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(cx, gy + 6, 44, 9, 0, 0, Math.PI * 2); ctx.fill();
+    drawChar(ch.id, cx, gy, 2.3, { locked: true, color: '#3e3a4c' });
+    const cond = t.unlockCond + condLong(ch);
+    txt(cond, S.x + S.w / 2, nameY, fitSize(cond, S.w - 24, 16, 800, 11, 1), 800, '#ffd166', 'center', 1);
+    const prog = unlockProgress(ch);
+    if (prog) {                                // 右上角的進度條
+      const bw = 200, bx = S.x + S.w - bw - 18, by = S.y + 56;
+      ctx.fillStyle = 'rgba(20,14,30,.6)'; rr(ctx, bx - 10, by - 26, bw + 20, 46, 12); ctx.fill();
+      txt(prog[2], bx, by - 9, 11, 600, 'rgba(255,255,255,.7)', 'left', 1);
+      txt(fmt(prog[0]) + ' / ' + fmt(prog[1]), bx + bw, by - 9, 12, 800, '#fff', 'right');
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, bx, by, bw, 8, 4); ctx.fill();
+      ctx.fillStyle = '#ffd166'; rr(ctx, bx, by, Math.max(8, bw * Math.min(1, prog[0] / Math.max(1, prog[1]))), 8, 4); ctx.fill();
+    }
+  } else {
+    // 每 1.6 秒原地小跳一次（0.5 秒上下，落地壓扁），每 3.2 秒眨一次眼
+    const ph = uiT % 1.6, hop = ph < .5 ? Math.sin(ph / .5 * Math.PI) : 0;
+    const sq = ph < .5 ? 1 + .12 * Math.sin(ph / .5 * Math.PI) : (ph < .62 ? .86 : 1);
+    const blink = (uiT % 3.2) > 3.05 ? 1 : 0;
+    ctx.fillStyle = 'rgba(0,0,0,' + (.28 - hop * .12) + ')';
+    ctx.beginPath(); ctx.ellipse(cx, gy + 6, 44 * (1 - hop * .25), 9, 0, 0, Math.PI * 2); ctx.fill();
+    drawChar(ch.id, cx, gy - hop * 34, 2.3, { sq, blink });
+    txt(charName(ch), S.x + S.w / 2, nameY, 24, 800, '#fff', 'center', 4);
+  }
+
+  // 開始鈕＋操作說明
+  bigBtn(LOBBY.start, t.start, 'play', pressedBtn === 'start');
+  const how = touch ? t.lobbyHowtoTouch : t.lobbyHowtoKeyboard;
+  txt(how, S.x + S.w / 2, 521, fitSize(how, 430, 14, 600, 11, 1), 600, 'rgba(255,255,255,.6)', 'center', 1);
+
+  // 右：角色格
+  const G = LOBBY.grid;
+  txt(t.chars, G.x, G.y - 14, 13, 600, 'rgba(255,255,255,.6)', 'left', 4);
+  txt(profile.unlocked.length + ' / ' + CHARACTERS.length, G.x + textW(t.chars, 13, 600, 4) + 8, G.y - 14, 16, 800, '#fff', 'left', 1);
+  CHARACTERS.forEach((k, i) => {
+    const r = charCell(i);
+    const un = profile.unlocked.includes(k.id), isSel = k.id === sel;
+    ctx.fillStyle = un ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.30)';
+    rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill();
+    ctx.strokeStyle = un ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.10)'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (un) {
+      drawChar(k.id, r.x + r.w / 2, r.y + 67, 1.12);
+      const nm = charName(k);
+      txt(nm, r.x + r.w / 2, r.y + 88, fitSize(nm, r.w - 10, 13, 600, 10, 1), 600, 'rgba(255,255,255,.85)', 'center', 1);
+    } else {
+      drawChar(k.id, r.x + r.w / 2, r.y + 66, 1.05, { locked: true });
+      const sh = condShort(k);
+      txt(sh, r.x + r.w / 2, r.y + 88, fitSize(sh, r.w - 10, 13, 800, 10), 800, 'rgba(255,209,102,.85)', 'center');
+      lockIcon(r.x + r.w - 14, r.y + 16);
+    }
+    if (isSel) {
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; rr(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 15); ctx.stroke();
+      ctx.save(); ctx.shadowColor = 'rgba(255,209,102,.6)'; ctx.shadowBlur = 14; ctx.stroke(); ctx.restore();
+    }
+    if (un && !profile.seen.includes(k.id)) newTag(r.x + r.w - 14, r.y + 2);
+  });
+
+  // 右：場景格（只展示，不能選）
+  const C = LOBBY.scene;
+  txt(t.scenes, C.x, C.y - 14, 13, 600, 'rgba(255,255,255,.6)', 'left', 4);
+  txt((profile.sceneMax + 1) + ' / ' + SCENES.length, C.x + textW(t.scenes, 13, 600, 4) + 8, C.y - 14, 16, 800, '#fff', 'left', 1);
+  SCENES.forEach((sc, i) => {
+    const r = sceneCell(i);
+    if (i <= profile.sceneMax) {
+      ctx.drawImage(sceneThumb(i, r.w, r.h), r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2; rr(ctx, r.x, r.y, r.w, r.h, 9); ctx.stroke();
+      const nm = sceneName(sc);
+      txt(nm, r.x + r.w / 2, r.y + r.h + 17, fitSize(nm, r.w + 4, 13, 600, 9, 1), 600, 'rgba(255,255,255,.85)', 'center', 1);
+      if (i > profile.seenScene) newTag(r.x + r.w - 10, r.y + 1);
+    } else {
+      ctx.fillStyle = '#2a2633'; rr(ctx, r.x, r.y, r.w, r.h, 9); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 1.5; ctx.stroke();
+      txt('?', r.x + r.w / 2, r.y + r.h / 2 + 8, 22, 800, 'rgba(255,255,255,.35)', 'center');
+      txt(fmt(i * CFG.sceneLength), r.x + r.w / 2, r.y + r.h + 17, 13, 800, 'rgba(255,209,102,.7)', 'center');
+    }
+    if (i === selScene) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5; rr(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 10); ctx.stroke(); }
+  });
+
+  // 右下：說明列
+  const I = LOBBY.info;
+  ctx.fillStyle = 'rgba(255,255,255,.06)'; rr(ctx, I.x, I.y, I.w, I.h, 12); ctx.fill();
+  let msg;
+  if (selScene > profile.sceneMax) msg = ['???', t.sceneLocked(fmt(selScene * CFG.sceneLength))];
+  else if (selScene >= 0) msg = [sceneName(SCENES[selScene]), t.sceneReached(fmt(selScene * CFG.sceneLength))];
+  else if (locked) msg = [t.nextGoal, condLong(ch)];
+  else msg = [t.nextGoal, nextGoalText()];
+  const headW = textW(msg[0], 14, 800, 1);
+  txt(msg[0], I.x + 16, I.y + 26, 14, 800, '#ffd166', 'left', 1);
+  txt(msg[1], I.x + 16 + headW + 14, I.y + 26, fitSize(msg[1], I.w - 46 - headW, 14, 600, 10), 600, 'rgba(255,255,255,.85)', 'left');
+}
+
+function drawOverUI() {
+  const t = T();
+  const bg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 560);
+  bg.addColorStop(0, 'rgba(12,8,20,.5)'); bg.addColorStop(1, 'rgba(12,8,20,.9)');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  txt(t.score, W / 2 + 3, 86, 11, 600, 'rgba(255,255,255,.6)', 'center', 3);
+  txt(fmt(score), W / 2, 160, 80, 800, '#fff', 'center');
+  if (isNewBest) txt(t.newBest, W / 2 + 2, 186, 13, 800, '#ffd166', 'center', 3);
+  [[t.best, fmt(best)], [t.passed, fmt(passed)], [t.reached, sceneName(scene())]].forEach((c, i) => {
+    const x = W / 2 + (i - 1) * 130;
+    txt(c[0], x + 2, 204, 11, 600, 'rgba(255,255,255,.6)', 'center', 3);
+    txt(c[1], x, 232, 22, 600, '#fff', 'center');
+  });
+
+  // 這局解鎖了新角色：金色膠囊＋小圖（沒解鎖就整列不畫，按鈕位置不動）
+  if (lastUnlocked.length) {
+    const ks = lastUnlocked.map(charById).filter(Boolean);
+    const icons = Math.min(3, ks.length);
+    const label = t.unlockedNew(ks.map(charName).join(t.nameSep));
+    const size = fitSize(label, 560 - 64 - (icons - 1) * 30, 17, 800, 12, 2);
+    const uw = Math.max(300, 64 + (icons - 1) * 30 + textW(label, size, 800, 2) + 24);
+    const ux = W / 2 - uw / 2, uy = 256;
+    ctx.fillStyle = 'rgba(255,209,102,.14)'; rr(ctx, ux, uy, uw, 46, 23); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    for (let j = 0; j < icons; j++) drawChar(ks[j].id, ux + 36 + j * 30, uy + 38, .62);
+    txt(label, ux + 64 + (icons - 1) * 30, uy + 30, size, 800, '#ffd166', 'left', 2);
+  }
+
+  bigBtn(OVER_BTN.again, t.again, 'again', false);
+  ghostBtn(OVER_BTN.lobby, t.toLobby, pressedBtn === 'lobby');
+
+  const hint = touch ? t.overHintTouch : t.overHintKeyboard;
+  const hw = Math.max(340, textW(hint, 13.5, 600, 1) + 40);
+  ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1;
+  rr(ctx, W / 2 - hw / 2, 440, hw, 34, 17); ctx.stroke();
+  txt(hint, W / 2, 462, 13.5, 600, 'rgba(255,255,255,.75)', 'center', 1);
+}
+
+// ---------- 大廳、結束畫面的點擊 ----------
+function canvasPoint(e) {                             // 螢幕座標 → 遊戲的邏輯座標
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+// 換角色：沒解鎖的只在展示框顯示條件，不會換上去；換了立刻存檔
+function selectChar(id) {
+  sel = id; selScene = -1;
+  if (profile.unlocked.includes(id)) {
+    profile.char = id;
+    if (!profile.seen.includes(id)) profile.seen.push(id);
+    saveProfile();
+  }
+}
+function cycleChar(dir) {                             // 鍵盤 ← →：只在已解鎖的角色之間切
+  const list = CHARACTERS.filter(k => profile.unlocked.includes(k.id));
+  const i = Math.max(0, list.findIndex(k => k.id === profile.char));
+  selectChar(list[(i + dir + list.length) % list.length].id);
+  sfx.click();
+}
+function lobbyHit(p) {                                // 點到大廳的哪個東西
+  if (inRect(p, LOBBY.start)) return { kind: 'start' };
+  for (let i = 0; i < CHARACTERS.length; i++) if (inRect(p, charCell(i))) return { kind: 'char', i };
+  for (let i = 0; i < SCENES.length; i++) if (inRect(p, sceneCell(i))) return { kind: 'scene', i };
+  return null;
+}
+function lobbyDown(p) {
+  const h = lobbyHit(p);
+  if (!h) return;                                     // 空白處：什麼都不做（不會開局）
+  sfx.click();
+  if (h.kind === 'start') { pressedBtn = 'start'; return; }   // 開始鈕：放開時才開局
+  if (h.kind === 'char') { selectChar(CHARACTERS[h.i].id); return; }
+  selScene = h.i;                                     // 場景格：只顯示說明
+  if (h.i <= profile.sceneMax && h.i > profile.seenScene) { profile.seenScene = h.i; saveProfile(); }
+}
+function overDown(p) {                                // 回傳 true = 這一下被按鈕吃掉了，不算「再來一次」
+  if (!inRect(p, OVER_BTN.lobby)) return false;
+  if (performance.now() - overAt > 600) { pressedBtn = 'lobby'; sfx.click(); }   // 跟再來一次一樣，死後 0.6 秒才收
+  return true;
+}
+function uiUp(e) {                                    // 放開：還在同一顆按鈕上才算按下
+  if (!pressedBtn) return;
+  const b = pressedBtn, p = canvasPoint(e);
+  pressedBtn = null;
+  if (b === 'start' && state === STATE.READY && inRect(p, LOBBY.start)) startRun();
+  if (b === 'lobby' && state === STATE.OVER && inRect(p, OVER_BTN.lobby)) goLobby();
+}
+cv.addEventListener('pointermove', e => {             // 滑鼠移到可以點的東西上，游標變手指
+  const p = canvasPoint(e);
+  const on = (state === STATE.READY && !!lobbyHit(p)) || state === STATE.OVER;
+  cv.classList.toggle('clickable', on);
+});
+
 function draw() {
   ctx.save();
   if (shake > 0 && !paused && countdown <= 0) {   // 暫停／倒數時畫面不要一直抖
@@ -1690,8 +2509,8 @@ function draw() {
     else drawSpike(o);
   });
 
-  // 玩家
-  if (state !== STATE.OVER) {
+  // 玩家（大廳時不畫，大廳的角色畫在展示框裡）
+  if (state === STATE.PLAY) {
     const sq = player.squash;
     const w = player.w / sq, h = player.h * sq;
     const x = player.x - w / 2, y = player.y - h;
@@ -1702,18 +2521,15 @@ function draw() {
     ctx.ellipse(player.x, GROUND_Y + 5, 20 * (1 - alt * 0.4), 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (diving) {                                  // 急降時的殘影
-      ctx.fillStyle = 'rgba(255,233,214,.25)';
+    const ch = curChar();
+    if (diving) {                                  // 急降時的殘影（用角色的身體色）
+      ctx.fillStyle = hexA(ch.body, 0.25);
       roundRect(x, y - 26, w, h, 10); ctx.fill();
-      ctx.fillStyle = 'rgba(255,233,214,.12)';
+      ctx.fillStyle = hexA(ch.body, 0.12);
       roundRect(x, y - 50, w, h, 10); ctx.fill();
     }
-    ctx.fillStyle = '#ffe9d6';
-    roundRect(x, y, w, h, 10); ctx.fill();
-    ctx.fillStyle = '#2b1b4d';
-    const ey = y + h * 0.36;
-    ctx.beginPath(); ctx.arc(x + w * 0.60, ey, 3.4, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(x + w * 0.84, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+    // 身體＋眼睛＋配件（碰撞範圍還是 player.w × player.h，配件不算）
+    drawCharRaw(ctx, ch.id, player.x, player.y, 1, sq, 0);
   }
 
   // 粒子
@@ -1742,6 +2558,11 @@ function draw() {
     ctx.fillStyle = '#fff';
     ctx.font = '800 34px Outfit, sans-serif';
     ctx.fillText(bannerText(), W / 2, 110);
+    if (bannerNew) {                            // 第一次到這個場景：下面加一行金色小字
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '800 16px ' + UI_FONT;
+      ctx.fillText(T().newScene, W / 2, 138);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -1762,6 +2583,10 @@ function draw() {
   ctx.textAlign = 'left';
 
   ctx.restore();
+
+  // 大廳、結束畫面的介面（畫在最上面，不跟著畫面抖）
+  if (state === STATE.READY) drawLobby();
+  else if (state === STATE.OVER) drawOverUI();
 }
 
 // ---------- 聲音開關：按 M 或點左上角 ----------
@@ -1779,14 +2604,7 @@ function applyLang() {
   const t = T();
   const set = (id, s) => { document.getElementById(id).textContent = s; };
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
-  set('startHint', touch ? t.startTouch : t.startKeyboard);
-  set('overHint',  touch ? t.overTouch  : t.overKeyboard);
-  document.getElementById('howto').innerHTML = touch ? t.howtoTouch : t.howtoKeyboard;
-  set('lblScore', t.score);
-  set('lblBest', t.best);
-  set('lblPassed', t.passed);
-  set('lblReached', t.reached);
-  set('newBest', t.newBest);
+  // 大廳、結束畫面畫在畫布上，每一格都會用目前的語言重畫，這裡不用另外處理
   muteBtn.title = t.muteTitle;
   muteBtn.setAttribute('aria-label', t.muteLabel);
   langBtn.textContent = t.langBtn;
@@ -1795,10 +2613,16 @@ function applyLang() {
   set('pausedTitle', t.paused);
   set('pauseSub', t.pauseSub(CFG.resumeCountdown));
   set('pauseHint', touch ? t.pauseTouch : t.pauseKeyboard);
+  set('pauseLobbyTxt', t.toLobby);
+  pauseLobbyBtn.title = t.pauseLobbyTitle;
   set('rotateHint', t.rotateHint);   // 顯示／隱藏由 CSS 決定（只有觸控＋直拿才看得到）
   updatePauseBtn();
-  if (state === STATE.OVER) set('reached', sceneName(scene()));
 }
+
+// ---------- 暫停畫面的「回大廳」：放棄這局（不算紀錄、不算局數） ----------
+const pauseLobbyBtn = document.getElementById('pauseLobbyBtn');
+pauseLobbyBtn.addEventListener('pointerdown', e => e.stopPropagation());   // 不要讓點按鈕變成「繼續」
+pauseLobbyBtn.addEventListener('click', e => { e.stopPropagation(); sfx.click(); quitToLobby(); pauseLobbyBtn.blur(); });
 
 // ---------- 暫停按鈕（右上角）：只有遊戲進行中才出現 ----------
 const pauseBtn = document.getElementById('pauseBtn');
@@ -1824,16 +2648,10 @@ langBtn.addEventListener('click', e => { e.stopPropagation(); setLang(lang === '
 applyLang();
 
 function ui() {
-  document.getElementById('startScreen').classList.toggle('hide', state !== STATE.READY);
-  document.getElementById('overScreen').classList.toggle('hide', state !== STATE.OVER);
+  // 大廳、結束畫面畫在畫布上（draw 裡），這裡只管網頁上的暫停畫面和按鈕
   document.getElementById('pauseScreen').classList.toggle('hide', !paused);
   updatePauseBtn();
-  if (state === STATE.OVER) {
-    document.getElementById('finalScore').textContent = score;
-    document.getElementById('bestScore').textContent = best;
-    document.getElementById('passed').textContent = passed;
-    document.getElementById('reached').textContent = sceneName(scene());
-  }
+  if (state !== STATE.READY && state !== STATE.OVER) cv.classList.remove('clickable');
 }
 
 // ---------- 主迴圈 ----------
